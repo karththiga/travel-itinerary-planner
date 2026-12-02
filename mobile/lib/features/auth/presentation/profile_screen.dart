@@ -2,6 +2,9 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
+import '../../bookings/presentation/booking_history_screen.dart';
+import '../../bookings/presentation/booking_scope.dart';
+
 import '../../../core/theme/explore_lanka_theme.dart';
 import '../data/auth_repository.dart';
 
@@ -138,6 +141,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
         leading: BackButton(onPressed: widget.onBack),
         title: const Text('Your profile'),
         actions: [
+          if (BookingScope.maybeOf(context) case final bookings?)
+            IconButton(
+              tooltip: 'My bookings',
+              icon: const Icon(Icons.receipt_long_outlined),
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => BookingHistoryScreen(repository: bookings),
+                ),
+              ),
+            ),
           TextButton.icon(
             onPressed: _busy ? null : () => _run(widget.repository.logout),
             icon: const Icon(Icons.logout),

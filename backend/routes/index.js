@@ -8,6 +8,7 @@ const recommendations = require('../controllers/recommendationController');
 const router = express.Router();
 
 router.use('/auth', auth);
+router.use('/payments', require('./payments'));
 router.use('/admin', require('./admin'));
 router.get('/attractions', attractions.list);
 router.post('/preferences', preferences.submit);

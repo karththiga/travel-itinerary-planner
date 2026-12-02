@@ -35,6 +35,8 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
   bool _loading = false;
   bool _routing = false;
   String? _error;
+  String? _refreshMessage;
+  bool _regenerating = false;
 
   @override
   void initState() {
@@ -43,19 +45,33 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
   }
 
   Future<void> _load({bool regenerate = false}) async {
+    final previous = regenerate
+        ? _items.map((item) => item.attraction.id).toSet()
+        : <String>{};
     setState(() {
       _loading = true;
+      _regenerating = regenerate;
       _error = null;
+      _refreshMessage = null;
     });
     try {
       final items = await widget.repository.recommend(
         widget.preferences,
         excluded: _excluded.toList(),
-        previous: regenerate
-            ? _items.map((item) => item.attraction.id).toList()
-            : [],
+        previous: previous.toList(),
       );
-      if (mounted) setState(() => _items = items);
+      if (!mounted) return;
+      final newCount = items
+          .where((item) => !previous.contains(item.attraction.id))
+          .length;
+      setState(() {
+        _items = items;
+        if (regenerate) {
+          _refreshMessage = newCount == 0
+              ? 'No new attractions match these preferences. Try changing your interests or budget.'
+              : 'Added $newCount new ${newCount == 1 ? 'suggestion' : 'suggestions'}.';
+        }
+      });
     } catch (error) {
       if (mounted) {
         setState(
@@ -158,7 +174,7 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
                     trailing: TextButton(
                       onPressed: busy
                           ? null
-                          : () => _load(regenerate: _items.isNotEmpty),
+                          : () => _load(regenerate: _regenerating),
                       child: const Text('Retry'),
                     ),
                   )
@@ -183,16 +199,27 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
                       onRemove: busy
                           ? null
                           : () => setState(() {
+                              _refreshMessage = null;
                               _excluded.add(item.attraction.id);
                               _items.remove(item);
                             }),
                     ),
                   ),
-                if (!_loading && _error == null)
+                if ((!_loading || _regenerating) && _error == null)
                   OutlinedButton.icon(
                     onPressed: busy ? null : () => _load(regenerate: true),
                     icon: const Icon(Icons.refresh),
-                    label: const Text('Regenerate suggestions'),
+                    label: Text(
+                      _loading ? 'Regenerating…' : 'Regenerate suggestions',
+                    ),
+                  ),
+                if (_refreshMessage case final message?)
+                  Semantics(
+                    liveRegion: true,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(message),
+                    ),
                   ),
                 const SizedBox(height: 12),
                 FilledButton(

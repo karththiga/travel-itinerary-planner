@@ -29,44 +29,62 @@ function readPreferences(body) {
   return { interests: [...new Set(interests)], tripDays, budget, excluded, previous };
 }
 
+function similarity(a, b) {
+  const sharedCategories = a.categories.filter((category) => b.categories.includes(category)).length;
+  const categoryCount = new Set([...a.categories, ...b.categories]).size;
+  const sameDistrict = a.district && a.district === b.district ? 1 : 0;
+  return 0.7 * (sharedCategories / categoryCount) + 0.3 * sameDistrict;
+}
+
 async function recommend({ interests, tripDays, budget, excluded, previous }) {
   const hidden = new Set(excluded);
   const seen = new Set(previous);
   const remaining = (await attractions.list()).flatMap((attraction) => {
     const id = String(attraction._id);
-    const categories = attraction.category.toLowerCase().split(/[^a-z ]+/).map((tag) => tag.trim());
+    const categories = [...new Set(attraction.category.toLowerCase()
+      .split(/[^a-z ]+/).map((tag) => tag.trim()).filter(Boolean))];
     const matches = interests.filter((interest) => tags[interest].some((tag) => categories.includes(tag)));
     if (hidden.has(id) || !matches.length || attraction.entryFee > budget ||
         attraction.estimatedVisitDuration / 480 > tripDays) return [];
-    return [{ attraction, id, matches }];
+    return [{ attraction, id, matches, categories, district: attraction.district?.trim().toLowerCase() }];
   });
-  const rankedScores = remaining.map(({ attraction }) => attraction.popularityScore)
-    .filter((score) => score > 0).sort((a, b) => a - b);
-  const lesserKnownThreshold = rankedScores.length >= 3
-    ? rankedScores[Math.floor(rankedScores.length / 2)] : 0;
-  const covered = new Set();
-  const districts = new Set();
-  const result = [];
-  let includedDiscovery = false;
-  const limit = Math.min(12, 2 + tripDays);
+  const popularity = remaining.map(({ attraction }) => attraction.popularityScore)
+    .filter((score) => Number.isFinite(score) && score > 0).sort((a, b) => a - b);
+  const discoveryThreshold = popularity.length >= 3
+    ? popularity[Math.floor(popularity.length / 2)] : 0;
   const isDiscovery = ({ attraction }) => attraction.popularityScore > 0 &&
-    attraction.popularityScore < lesserKnownThreshold;
-  const score = (item) =>
-    item.matches.filter((match) => !covered.has(match)).length * 8 +
-    item.matches.length * 2 +
-    (districts.has(item.attraction.district) ? 0 : 2) +
-    (result.length && !includedDiscovery && isDiscovery(item) ? 3 : 0) -
-    (seen.has(item.id) ? 4 : 0);
+    attraction.popularityScore < discoveryThreshold;
 
-  while (remaining.length && result.length < limit) {
-    remaining.sort((a, b) => score(b) - score(a) || a.id.localeCompare(b.id));
-    const item = remaining.shift();
+  const covered = new Set();
+  const selected = [];
+  const limit = Math.min(12, 2 + tripDays);
+  let includedDiscovery = false;
+  let includedNew = false;
+  const score = (item) => {
+    const relevance = item.matches.length / interests.length;
+    const coverage = item.matches.filter((match) => !covered.has(match)).length / interests.length;
+    const redundancy = selected.reduce((highest, other) => Math.max(highest, similarity(item, other)), 0);
+    const discoveryBoost = selected.length > 0 && !includedDiscovery && isDiscovery(item) ? 0.1 : 0;
+    const repeatPenalty = seen.has(item.id) ? 0.15 : 0;
+    return 0.7 * relevance - 0.3 * redundancy + 0.3 * coverage + discoveryBoost - repeatPenalty;
+  };
+
+  while (remaining.length && selected.length < limit) {
+    const ranked = remaining.map((item) => ({ item, score: score(item) }));
+    ranked.sort((a, b) => b.score - a.score || a.item.id.localeCompare(b.item.id));
+    const newOption = seen.size && !includedNew && selected.length === limit - 1
+      ? ranked.find(({ item }) => !seen.has(item.id))
+      : undefined;
+    const { item } = newOption ?? ranked[0];
+    remaining.splice(remaining.indexOf(item), 1);
+    selected.push(item);
     item.matches.forEach((match) => covered.add(match));
-    districts.add(item.attraction.district);
-    const discovery = isDiscovery(item);
-    includedDiscovery ||= discovery;
-    result.push({ attraction: item.attraction, matches: item.matches, discovery });
+    includedDiscovery ||= isDiscovery(item);
+    includedNew ||= !seen.has(item.id);
   }
+  const result = selected.map(({ attraction, matches }) => ({
+    attraction, matches, discovery: isDiscovery({ attraction }),
+  }));
   return result;
 }
 

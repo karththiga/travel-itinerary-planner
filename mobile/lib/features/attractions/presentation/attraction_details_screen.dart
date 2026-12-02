@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../../bookings/data/booking_repository.dart';
+import '../../bookings/presentation/booking_scope.dart';
+import '../../bookings/presentation/booking_screen.dart';
+
 import '../data/attraction.dart';
 import '../data/attraction_editorial.dart';
 import 'attraction_card.dart';
@@ -36,6 +40,7 @@ class _AttractionDetailsScreenState extends State<AttractionDetailsScreen> {
   @override
   Widget build(BuildContext context) {
     final place = widget.place;
+    final bookings = BookingScope.maybeOf(context);
     final theme = Theme.of(context);
     final editorial = AttractionEditorial.forPlace(place);
     final opening = place.openingTime.trim();
@@ -46,7 +51,24 @@ class _AttractionDetailsScreenState extends State<AttractionDetailsScreen> {
     ].join(' · ');
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Attraction details')),
+      appBar: AppBar(
+        title: const Text('Attraction details'),
+        actions: [
+          if (bookings != null && RegExp(r'^[a-f0-9]{24}$').hasMatch(place.id))
+            TextButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => BookingScreen(
+                    repository: bookings,
+                    selection: BookingSelection([place.id]),
+                    title: place.name,
+                  ),
+                ),
+              ),
+              child: const Text('Book attraction'),
+            ),
+        ],
+      ),
       bottomNavigationBar: SafeArea(
         top: false,
         minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),

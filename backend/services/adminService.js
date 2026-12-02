@@ -1,6 +1,7 @@
 const auth = require('./authService');
 const users = require('../repositories/userRepository');
 const attractions = require('../repositories/attractionRepository');
+const hotels = require('../repositories/hotelRepository');
 const bookings = require('../repositories/bookingRepository');
 const { statuses } = require('../models/Booking');
 
@@ -120,10 +121,63 @@ async function createBooking(body = {}) {
 
 async function updateBookingStatus(id, status) {
   if (!statuses.includes(status)) throw new AdminError(400, 'Invalid booking status.');
-  return found(await bookings.update(objectId(id), { status }));
+  const _id = objectId(id);
+  const online = status === 'pending' ? []
+    : status === 'cancelled' ? [
+      { 'payment.state': { $nin: ['processing'] } },
+    ] : [{ 'payment.state': 'paid' }];
+  if (status === 'completed') online.push({ status: 'confirmed', pricing: { $exists: false } });
+  const booking = await bookings.updateMatching({
+    _id,
+    $or: [{ traveler: { $exists: false } }, ...online],
+  }, { status });
+  if (booking) return booking;
+  found(await bookings.findOne({ _id }));
+  throw new AdminError(409, 'This status change is unavailable for the current payment state.');
+}
+
+function hotelFields(body) {
+  const { nightlyRateMinor } = body ?? {};
+  if (nightlyRateMinor !== undefined && (!Number.isSafeInteger(nightlyRateMinor) ||
+      nightlyRateMinor < 1 || nightlyRateMinor > Math.floor(Number.MAX_SAFE_INTEGER / 365))) {
+    throw new AdminError(400, 'Enter a valid positive nightly rate in LKR.');
+  }
+  return {
+    ...(nightlyRateMinor !== undefined ? { nightlyRateMinor } : {}),
+    name: text(body?.name, 'Hotel name', 160),
+    district: text(body?.district, 'District', 160),
+  };
+}
+
+function createHotel(body) {
+  return hotels.create(hotelFields(body));
+}
+
+async function updateHotel(id, body) {
+  return found(await hotels.update(objectId(id), hotelFields(body)));
+}
+
+async function setHotelActive(id, active) {
+  if (typeof active !== 'boolean') throw new AdminError(400, 'Provide an active flag.');
+  return found(await hotels.update(objectId(id), { active }));
+}
+
+async function report() {
+  const [accounts, travelers, activeHotels, bookingReport] = await Promise.all([
+    users.countAccounts(), users.countTravelers(), hotels.countActive(), bookings.report(),
+  ]);
+  const { statuses, collections, monthlyBookings } = bookingReport;
+  return {
+    accounts, travelers, activeHotels,
+    bookings: Object.fromEntries(statuses.map(row => [row._id, row.count])),
+    collections: Object.fromEntries(collections.map(({ _id, ...row }) => [_id, row])),
+    monthlyBookings: monthlyBookings.reverse().map(row => ({ month: row._id, count: row.count })),
+  };
 }
 
 module.exports = {
+  listHotels: hotels.listForAdmin, createHotel, updateHotel, setHotelActive,
+  listPayments: bookings.listPayments, report,
   AdminError, requireAdmin, createAttraction, updateAttraction, setArchived,
   listAttractions: attractions.listForAdmin, listBookings: bookings.list,
   createBooking, updateBookingStatus,

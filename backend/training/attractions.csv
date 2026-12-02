@@ -1,0 +1,33 @@
+name,description,interests,split
+Sigiriya,Ancient fortress with ruined palace walls and royal gardens,History,train
+Polonnaruwa,Archaeological ruins of an ancient capital with stone palaces,History,train
+Jaffna Fort,Colonial fortress with ramparts and surviving stone walls,History,train
+Yapahuwa,Ancient fortress with a carved stone staircase and ruined palace,History,test
+Mirissa Beach,Sandy beach on the coast with sheltered waters for swimming,Beach,train
+Unawatuna,Coastal beach with a sandy bay and calm waters for swimming,Beach,train
+Nilaveli,Sandy beach with clear shallow waters along the coast,Beach,train
+Kankesanthurai Beach,Sandy beach on the northern coast with shallow waters,Beach,test
+Sinharaja Forest Reserve,Rainforest walks through dense forest and streams,Nature,train
+Diyaluma Falls,Waterfall cascading over cliffs into natural pools,Nature,train
+Kanneliya,Forest reserve with streams and a waterfall,Nature,train
+Bambarakanda Falls,Tall waterfall surrounded by forest and rocky cliffs,Nature,test
+Wilpattu National Park,Safari drives to watch leopards and other wild animals,Wildlife,train
+Udawalawe National Park,Safari to see wild elephants and birds near the reservoir,Wildlife,train
+Yala National Park,Wildlife safari to spot leopards and elephants,Wildlife,train
+Minneriya National Park,Safari drives to watch wild elephants gather near the reservoir,Wildlife,test
+Ambalangoda Mask Museum,Traditional masks and wood carving demonstrate local craft,Culture,train
+National Museum Colombo,Traditional art costumes and craft exhibits,Culture,train
+Kandyan Dance Show,Traditional dance performance with costumes and drumming,Culture,train
+Ape Gama,Traditional village exhibits demonstrate craft and local customs,Culture,test
+Kitulgala,White water rafting through river rapids,Adventure,train
+Adam's Peak,Steep summit hike on a pilgrimage trail to a place of worship,Adventure|Religious,train
+Ella Rock,Steep hike along a rocky trail to the summit,Adventure,train
+Kirigalpotta,Hike along an uphill trail to a panoramic summit,Adventure,test
+Pettah Market,Street food stalls serve snacks sweets and spiced meals,Food,train
+Galle Dutch Hospital Dining,Restaurants serve seafood and local dishes,Food,train
+Jaffna Food Walk,Taste local dishes and snacks during a street food walk,Food,train
+Aluthkade Food Street,Street food stalls serving local dishes and grilled snacks,Food,test
+Temple of the Sacred Tooth Relic,Buddhist temple for worship and pilgrimage in Kandy,Religious,train
+Nallur Kandaswamy Temple,Hindu temple dedicated to Lord Murugan with annual worship ceremonies,Religious,train
+Koneswaram Temple,Hindu temple on a cliff visited for worship and pilgrimage,Religious,train
+Kataragama Temple,Temple complex visited for religious worship and pilgrimage,Religious,test

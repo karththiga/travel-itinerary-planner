@@ -11,6 +11,8 @@ import '../features/attractions/data/bookmark_repository.dart';
 import '../core/theme/explore_lanka_theme.dart';
 import '../features/preferences/data/trip_planning_repository.dart';
 import '../features/preferences/data/saved_trip_repository.dart';
+import '../features/bookings/data/booking_repository.dart';
+import '../features/bookings/presentation/booking_scope.dart';
 import 'signed_in_shell.dart';
 import 'splash_screen.dart';
 import '../features/auth/data/auth_repository.dart';
@@ -32,6 +34,7 @@ class _TravelAppState extends State<TravelApp> {
   late final BookmarkRepository _bookmarks;
   late final TripPlanningRepository _tripPlanning;
   late final SavedTripRepository _savedTrips;
+  late final BookingRepository _bookings;
 
   late final Timer _splashTimer;
   bool _showSplash = true;
@@ -51,6 +54,7 @@ class _TravelAppState extends State<TravelApp> {
     _bookmarks = BookmarkRepository(_auth);
     _tripPlanning = TripPlanningRepository(api);
     _savedTrips = SavedTripRepository(_auth);
+    _bookings = BookingRepository(_auth);
     unawaited(_restoreSession());
   }
 
@@ -91,6 +95,8 @@ class _TravelAppState extends State<TravelApp> {
           debugShowCheckedModeBanner: false,
           title: exploreLankaName,
           theme: buildExploreLankaTheme(),
+          builder: (context, child) =>
+              BookingScope(repository: _bookings, child: child!),
           home: _showSplash || _restoringSession
               ? const SplashScreen()
               : _restoreError != null

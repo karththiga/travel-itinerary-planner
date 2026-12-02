@@ -94,5 +94,14 @@ async function isAdmin(id) {
   return Boolean(await User.exists({ _id: id, role: 'admin' }));
 }
 
+function countAccounts() {
+  return User.countDocuments().exec();
+}
+
+function countTravelers() {
+  return User.countDocuments({ role: { $ne: 'admin' } }).exec();
+}
+
 module.exports = {
+  countAccounts, countTravelers,
   isAdmin, listTrips, findTrip, insertTrip, removeTrip, create, findCredentials, profile, ensureIndexes, findAccount, updateProfile, listBookmarks, setBookmark, issuePasswordReset, resetPassword };

@@ -89,9 +89,15 @@ Acceptance checks cover profile persistence, password confirmation, legacy login
 ## UI-11 Personalized recommendations and travel route
 
 - Submitting valid preferences in Plan opens Recommended for You and requests suggestions from the attractions catalog. The dark results screen shows the selected interests, duration, and budget above attraction cards with available imagery, admission, and reasons tied to the selected interests. The results can include lesser-known attractions when the catalog supports that distinction.
-- Travelers can view details, save attractions to their account, remove suggestions from the current shortlist, and regenerate suggestions without bringing back removed attractions during that visit. Loading, empty results, and request errors have visible states. Back returns to Plan with its entries retained.
+- Travelers can view details, save attractions to their account, remove suggestions from the current shortlist, and regenerate suggestions without bringing back removed attractions during that visit. Regeneration includes at least one new eligible attraction when available and tells travelers when there are no new matches. Loading, empty results, and request errors have visible states. Back returns to Plan with its entries retained.
 - Create My Travel Route opens an ordered list of the remaining attractions. The route explains its straight-line ordering and shows the selected transport as context.
 - Acceptance checks cover preferences reaching the server, diverse matching results, known fee and duration limits, removing and regenerating suggestions, saving to the account, requesting a route from the remaining stops, and returning to Plan.
+
+## ROUTE-01 Travel-time optimizer
+
+- The standalone backend optimizer accepts a square 1–12 stop matrix of estimated minutes and a starting stop index that defaults to zero. Rows are origins and columns are destinations. Times may differ by direction and must be finite and nonnegative, with a zero diagonal.
+- The optimizer returns the stop indices in minimum-time order and the sum of the legs. Every stop appears once, starting at the supplied index and ending at any stop. Malformed input is rejected.
+- Acceptance checks cover the directional three-stop example that yields 55 minutes, a single stop, a different starting stop, ties, invalid input, and the 12-stop limit. This milestone covers the backend function. Travel-time estimates, route endpoint integration, and Flutter presentation follow separately.
 
 ## UI-12 Itinerary preview
 
@@ -120,7 +126,7 @@ Acceptance checks cover profile persistence, password confirmation, legacy login
 
 - ExploreLanka has a separate React web dashboard. An account with the administrator role can sign in using its existing credentials and sign out. The server rejects unsigned requests and requests from ordinary traveler accounts to all administration endpoints.
 - Administrators can search and filter attractions, create and edit catalog entries, and archive or restore them. Archived attractions disappear from the traveler catalog and new trip planning. Existing saved itinerary snapshots and bookings retain their recorded attraction details.
-- Administrators can record manual bookings for active attractions with a guest name, email, visit date, and party size. They can search and filter bookings and set their status to pending, confirmed, completed, or cancelled. New bookings start pending. Traveler checkout, payments, availability, and notifications are outside this scope.
+- Administrators can record manual bookings for active attractions with a guest name, email, visit date, and party size. They can search and filter bookings and set their status to pending, confirmed, completed, or cancelled. New bookings start pending. Traveler checkout and payment management are covered by BOOK-02.
 - Acceptance checks cover role enforcement, valid and invalid attraction changes, persistent archive and restore across restarts, booking creation and status changes, rejection of invalid bookings, and loading, empty, and error states.
 
 ## MOB-01 Android and iOS support
@@ -128,3 +134,62 @@ Acceptance checks cover profile persistence, password confirmation, legacy login
 - ExploreLanka runs on Android and iOS from the same Flutter app. The iOS runner displays the ExploreLanka name and uses the same account, catalog, itinerary, and saved-content flows as Android. Persistent sign-in follows AUTH-01 on both platforms.
 - The iOS simulator can use a local backend during debug development. An iPhone can use a reachable API URL. Profile and release authentication require HTTPS.
 - Acceptance checks cover building the iOS simulator app, launching to the branded startup and login screens, and using the same authentication and session recovery flows. Existing Android behavior remains supported.
+
+## REC-01 Diverse and popularity-aware recommendations
+
+- The Plan shortlist ranks eligible category matches using Maximal Marginal Relevance (MMR). The ranking favors matching interests and reduces repeated combinations of category and district. The first result uses relevance and regeneration history. Later results may favor a relevant lesser-known attraction until one appears.
+- An attraction qualifies as lesser-known when its positive popularity score is below the median threshold of eligible scored attractions and at least three eligible attractions have positive scores. Missing and zero scores are treated as unknown.
+- The shortlist keeps UI-11 admission and duration filters, removals, regeneration, reasons, and result limits. Sentence-BERT description matching, a knowledge graph, and verified travel Q&A are planned follow-up work.
+- Acceptance checks cover an equally relevant shortlist spanning different districts or categories, preference for a lesser-known candidate when relevance and diversity are comparable, unknown scores, and preservation of UI-11 filters and regeneration.
+
+## BOOK-01 Traveler booking requests
+
+- A signed-in traveler can request a reservation for a single active catalog attraction from its details, or for all ordered stops in a generated or saved itinerary from its preview. The traveler supplies a visit or trip start date and party size. Saving an itinerary remains a separate action.
+- The booking review and booking history show every itinerary day, preserving stop order and labeling days without stops as free. After confirming the itinerary selection, the traveler sees active hotels in its stop districts and both actions, “Review charges with hotel” and “Review charges without hotel.” The hotel action becomes available after selecting a hotel, which shows check-in and checkout dates. The other action skips the hotel even if one is selected and remains available when no hotels match or the list fails to load.
+- A successful request creates a pending booking with a reference, date, party size, ordered itinerary stops by day where applicable, and the optional hotel. Travelers can reopen their own requests and view their latest status from Profile. Administrators can review the requests and change status through the existing dashboard.
+- Online payment and confirmation are covered by BOOK-02. Live inventory, room selection, and automatic supplier confirmation are outside this scope.
+- Acceptance checks cover a standalone attraction, both itinerary hotel choices, empty hotel results, date and party validation, archived attractions, invalid hotel selection, repeated submissions, account isolation, and status changes from the dashboard.
+
+## BOOK-02 Booking checkout and payment management
+
+- After choosing a date, party size, and optional itinerary hotel, signed-in travelers review each stop’s admission charge for their whole party, the platform charge, and the total payable online in LKR. Free admission is labeled separately from unknown prices. Unlisted admission may be payable at the attraction. A selected hotel adds its nightly LKR rate multiplied by the number of nights to the online total. The nightly rate covers the booking party. Hotel availability is reviewed separately. Checkout without a hotel has no lodging charge.
+- Confirm and pay opens PayHere in the browser for billing details and payment method selection. A verified successful payment confirms the booking automatically. Travelers can refresh the booking from checkout or Profile to see the latest status, and retry after a verified failure or cancellation. Existing pending traveler bookings can review charges and pay if their dates and attractions remain eligible.
+- The admin dashboard lists manual and traveler bookings together and shows booking status, payment status, the quoted total, and the payment reference when available. Admins can refresh the list, complete paid bookings and eligible legacy confirmations, or cancel bookings outside an active payment. Cancelling a booking in the dashboard does not issue a refund.
+- Acceptance checks cover party-size calculations, free and unknown admission, multi-night lodging totals, no lodging charge when skipped, legacy pending bookings, account isolation, abandoned and failed payment, rejection of mismatched or forged callbacks, repeated callbacks, successful confirmation, and admin status restrictions.
+
+## BOOK-03 Demo booking checkout
+
+- In demo mode, bookings preserve catalog admission prices and confirmed free admission. Stops without prices show illustrative admission amounts. The review uses ordinary price labels and shows the platform fee and total in LKR.
+- After selecting a card network, a traveler can confirm the booking and immediately see the confirmed booking in checkout and Profile. The admin dashboard identifies demo bookings and offers the existing booking controls. The card entry screen identifies the accepted test numbers.
+- Acceptance checks cover pending bookings without a prior quote, stable sample prices, party totals, explicit confirmation, repeated submissions, ownership, admin labeling, and disabling demo payments in production and live payment mode.
+
+## BOOK-04 Card payment selection
+
+- Travelers choose Visa or Mastercard before confirming checkout. When online charging is enabled, the selected card network opens in PayHere and a verified payment confirms the booking.
+- Local checkout opens a test-card form for the selected network. It requires a cardholder name, a designated test card number, a current or future expiry month, and a three-digit security code. Valid entries confirm the booking and cancelled or invalid entries leave it pending. The form identifies the accepted test number.
+- Acceptance checks cover both card choices, an unselected card type, invalid method codes, forwarding the selected network to PayHere, and local confirmation.
+
+## ADMIN-02 ExploreLanka admin design
+
+- Admin sign-in uses the mobile app’s Sigiriya illustration, cream background, teal branding and orange action. An accessible control shows or hides the password.
+- Attractions, Bookings and their forms share the same visual theme. Filter buttons show counts by visibility or booking status, and the dashboard adapts to narrower screens with horizontally scrollable tables.
+- Acceptance checks cover desktop and narrow sign-in layouts, password visibility, switching pages, filtering records, and opening the existing add and edit forms.
+
+## ADMIN-03 Hotels, payments, and reports
+
+- Administrators can add, edit, search, archive, and restore hotel listings. Administrators set a positive LKR nightly rate for each hotel. In standard checkout, active listings with a rate appear when the district matches. In demo checkout, unrated listings show a labeled sample rate. Existing bookings retain their hotel snapshots.
+- The Payments view shows the latest payment state per traveler booking, including unpaid bookings, with the quoted amount, selected card network, checkout type and available references. Administrators can search and filter by payment state. Booking status remains managed in Bookings.
+- Reports show registered and traveler account counts, total bookings, active hotels, booking counts by status, monthly booking activity, and LKR gross collections and platform fees. Live collections and platform fees include paid live records. Local, sandbox, and unclassified older collections are shown separately, and chargebacks are excluded from paid totals.
+- Acceptance checks cover editing nightly rates, hotel changes in checkout, archived listings, payment search and filtering, empty reports, monthly grouping, revenue classification, and admin-only access.
+
+## ROUTE-02 Larger-trip route optimization prototype
+
+- The standalone larger-trip optimizer accepts a directional travel-time matrix in minutes, a fixed starting stop, and a configurable search time. It returns every stop exactly once, allows any final stop, and reports the total from the supplied matrix. It supports matrices larger than 12 stops.
+- The returned route is at least as good as the nearest-neighbor baseline on the same input, including when the search ends before finding a candidate. Acceptance checks cover the 55-minute example, alternate starts, invalid input, fallback, and a complete 100-stop route.
+- This milestone covers route ordering and benchmarks with supplied travel-time matrices. Fetching road times and wiring the itinerary endpoint are separate milestones.
+
+## REC-02 Offline recommendation model training
+
+- Train a description-based relevance model for the eight planner interests using a bundled set of manually labeled Sri Lankan attractions. Each attraction belongs to one split, and training uses only the training split.
+- A local command saves the learned model and reports per-interest top-three rankings and aggregate hit@1, precision@3, and recall@3 on held-out attractions. This milestone covers offline evaluation. Live recommendations continue to use REC-01.
+- Acceptance checks cover a run without network access or MongoDB, creation of a model and metrics JSON file, evaluation after reloading the model, and repeatable metrics for the same data.

@@ -2,6 +2,10 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../bookings/data/booking_repository.dart';
+import '../../bookings/presentation/booking_scope.dart';
+import '../../bookings/presentation/booking_screen.dart';
+
 import '../../../core/theme/explore_lanka_theme.dart';
 import '../../attractions/data/attraction.dart';
 import '../../auth/data/auth_repository.dart';
@@ -41,6 +45,7 @@ class ItineraryPreviewScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bookings = BookingScope.maybeOf(context);
     final plannedDays = math.min(preferences.tripDays, stops.length);
     final days = [
       for (var index = 0; index < plannedDays; index++)
@@ -154,6 +159,30 @@ class ItineraryPreviewScreen extends StatelessWidget {
               ),
               child: const Text('View Full Itinerary'),
             ),
+            if (bookings != null && stops.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              OutlinedButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => BookingScreen(
+                      repository: bookings,
+                      selection: BookingSelection(
+                        stops.map((stop) => stop.id).toList(),
+                        tripDays: preferences.tripDays,
+                      ),
+                      dayStops: {
+                        for (final day in days)
+                          day.number: day.stops
+                              .map((stop) => stop.name)
+                              .toList(),
+                      },
+                      title: '${stops.first.name} itinerary',
+                    ),
+                  ),
+                ),
+                child: const Text('Book itinerary'),
+              ),
+            ],
             const SizedBox(height: 14),
             const Text(
               _routeNote,

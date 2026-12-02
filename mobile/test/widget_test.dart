@@ -120,6 +120,12 @@ void main() {
     var recommendationRequests = 0;
     var restoreRequests = 0;
     Map<String, dynamic>? savedTrip;
+    Map<String, dynamic>? booking;
+    final itinerarySelection = {
+      'type': 'itinerary',
+      'attractionIds': [alternatePlace['_id']],
+      'tripDays': 2,
+    };
     Map<String, dynamic> session() => {
       'token': 'token',
       'expiresIn': 3600,
@@ -183,6 +189,71 @@ void main() {
             bookmarks.remove(key);
           }
           return http.Response('', 204);
+        case '/api/auth/me/booking-hotels':
+          expect(request.method, 'POST');
+          expect(request.headers['authorization'], 'Bearer token');
+          expect(jsonDecode(request.body), itinerarySelection);
+          return http.Response(
+            '{"hotels":[{"_id":"hotel","name":"North Coast Hotel","district":"Jaffna","nightlyRateMinor":750000}]}',
+            200,
+          );
+        case '/api/auth/me/bookings':
+          expect(request.headers['authorization'], 'Bearer token');
+          if (request.method == 'GET') {
+            return http.Response(
+              jsonEncode({
+                'bookings': [?booking],
+              }),
+              200,
+            );
+          }
+          expect(request.method, 'POST');
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          expect(body, {
+            ...itinerarySelection,
+            'visitDate': matches(r'^\d{4}-\d{2}-\d{2}$'),
+            'partySize': 2,
+            'hotelId': 'hotel',
+          });
+          booking = {
+            '_id': 'booking-reference',
+            'attractionName': 'North Coast itinerary',
+            'visitDate': body['visitDate'],
+            'partySize': body['partySize'],
+            'status': 'pending',
+            'pricing': {
+              'currency': 'LKR',
+              'demo': true,
+              'admission': [
+                {'name': 'North Coast', 'unit': 5000, 'subtotal': 10000},
+              ],
+              'platformFee': 2500,
+              'lodging': {
+                'nightlyRateMinor': 750000,
+                'nights': 1,
+                'subtotal': 750000,
+              },
+              'total': 762500,
+            },
+            'itinerary': {
+              'tripDays': 2,
+              'stops': [
+                {'day': 1, 'name': 'North Coast'},
+              ],
+            },
+            'hotel': {
+              'name': 'North Coast Hotel',
+              'checkoutDate': '2099-01-02',
+            },
+          };
+          return http.Response(jsonEncode({'booking': booking}), 200);
+        case '/api/auth/me/bookings/booking-reference/demo-payment':
+          expect(request.method, 'POST');
+          expect(jsonDecode(request.body), {'method': 'VISA'});
+          expect(request.headers['authorization'], 'Bearer token');
+          booking!['status'] = 'confirmed';
+          booking!['payment'] = {'state': 'paid'};
+          return http.Response(jsonEncode({'booking': booking}), 200);
         case '/api/auth/me/trips':
           expect(request.headers['authorization'], 'Bearer token');
           if (request.method == 'GET') {
@@ -219,7 +290,8 @@ void main() {
           return http.Response('', 204);
         case '/api/recommendations':
           expect(request.method, 'POST');
-          final regenerating = recommendationRequests++ > 0;
+          final attempt = recommendationRequests++;
+          final regenerating = attempt > 0;
           expect(jsonDecode(request.body), {
             'interests': ['Nature'],
             'tripDays': 2,
@@ -227,7 +299,7 @@ void main() {
             'groupType': 'Family',
             'transport': 'Car',
             'excluded': [if (regenerating) firstPlace['_id']],
-            'previous': [],
+            'previous': [if (attempt > 1) alternatePlace['_id']],
           });
           return http.Response(
             jsonEncode({
@@ -487,6 +559,14 @@ void main() {
     await tester.tap(find.text('Regenerate suggestions'));
     await tester.pumpAndSettle();
     expect(find.text('North Coast'), findsOneWidget);
+    expect(find.text('Added 1 new suggestion.'), findsOneWidget);
+    await tapVisible(find.text('Regenerate suggestions'));
+    expect(
+      find.text(
+        'No new attractions match these preferences. Try changing your interests or budget.',
+      ),
+      findsOneWidget,
+    );
     final createRoute = find.widgetWithText(
       FilledButton,
       'Create My Travel Route',
@@ -506,6 +586,54 @@ void main() {
     expect(find.text('Entry · Price not listed'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
+    await tapVisible(find.widgetWithText(OutlinedButton, 'Book itinerary'));
+    expect(find.text('Day 1'), findsOneWidget);
+    expect(find.text('Day 2'), findsOneWidget);
+    expect(find.text('Free day'), findsOneWidget);
+    await tapVisible(find.text('Choose trip start date'));
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    await tester.enterText(field('Party size'), '2');
+    await tapVisible(find.text('Confirm itinerary'));
+    final withHotel = find.widgetWithText(
+      FilledButton,
+      'Review charges with hotel',
+    );
+    expect(tester.widget<FilledButton>(withHotel).onPressed, isNull);
+    expect(find.text('Review charges without hotel'), findsOneWidget);
+    await tapVisible(find.text('North Coast Hotel'));
+    expect(tester.widget<FilledButton>(withHotel).onPressed, isNotNull);
+    expect(find.text('Review charges without hotel'), findsOneWidget);
+    await tapVisible(withHotel);
+    expect(find.text('Status: pending'), findsOneWidget);
+    expect(find.text('Reference: booking-reference'), findsOneWidget);
+    expect(find.text('Platform charge · LKR 25.00'), findsOneWidget);
+    expect(
+      find.text('Hotel · LKR 7500.00 × 1 night · LKR 7500.00'),
+      findsOneWidget,
+    );
+    expect(find.text('Total · LKR 7625.00'), findsOneWidget);
+    await tapVisible(find.byIcon(Icons.credit_card_outlined));
+    expect(find.text('Mastercard').hitTestable(), findsOneWidget);
+    await tapVisible(find.text('Visa').last);
+    await tapVisible(find.text('Continue to card payment'));
+    await tapVisible(find.text('Confirm payment'));
+    expect(find.text('Enter a 16-digit card number.'), findsOneWidget);
+    await tester.enterText(field('Cardholder name'), 'Alex Traveler');
+    await tester.enterText(field('Card number'), '4111 1111 1111 1111');
+    await tester.enterText(field('Expiry date'), '12/99');
+    await tester.enterText(field('Security code (CVV)'), '123');
+    await tapVisible(find.text('Confirm payment'));
+    expect(find.text('Status: confirmed'), findsOneWidget);
+    await tapVisible(find.text('View my bookings'));
+    expect(find.text('My bookings'), findsOneWidget);
+    await tapVisible(find.text('North Coast itinerary'));
+    expect(find.text('Day 1'), findsOneWidget);
+    expect(find.text('Day 2'), findsOneWidget);
+    expect(find.text('Free day'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
     final fullItinerary = find.widgetWithText(
       FilledButton,
       'View Full Itinerary',

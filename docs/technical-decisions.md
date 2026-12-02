@@ -1,5 +1,9 @@
 # Technical decisions
 
+## 2026-11-29 · Separate itinerary checkout actions · BOOK-01
+
+- Flutter shows both checkout actions after itinerary confirmation so travelers can explicitly keep or skip a hotel. The selected hotel ID is passed only by the hotel action. That action requires a selection, while checkout without a hotel can proceed during hotel loading or after an empty or failed lookup. The existing booking API and catalog rules still apply.
+
 ## 2026-11-19 · Email and password authentication · AUTH-01
 
 - Express handles account endpoints under `/api/auth`. MongoDB stores users and sessions. Startup waits for the database and creates the authentication indexes before accepting requests so the unique email constraint is in force during signup.
@@ -148,3 +152,83 @@ The built-in image generator used “Photorealistic illustrative editorial trave
 - The Flutter iOS runner uses the shared Dart app and targets iOS 15 or later. The Xcode project uses the development bundle ID `com.example.explorelanka`. Device signing and distribution require a development team and a bundle ID registered to that team.
 - The runner uses Keychain entitlements in Debug, Profile, and Release so the existing secure storage repository can persist sign-in tokens on iOS. It specifies no custom shared access group. [Secure storage setup](https://pub.dev/packages/flutter_secure_storage)
 - The standard `API_BASE_URL` build option takes precedence on both platforms. Without it, Android uses `http://10.0.2.2:3000` and iOS uses `http://localhost:3000` for simulator development. The iOS runner permits local networking through App Transport Security. The existing HTTPS check still applies to authentication in profile and release. There are no backend contract changes. [Apple local networking settings](https://developer.apple.com/documentation/bundleresources/information-property-list/nsapptransportsecurity/nsallowslocalnetworking)
+
+## 2026-11-23 · Recommendation ranking baseline · REC-01, UI-11
+
+- This updates the shortlist scoring from the UI-11 catalog recommendations decision. The backend keeps category-tag matches for candidate retrieval and explanations. MMR weights the matched-interest fraction at 0.7 and subtracts 0.3 times the maximum similarity to any selected stop. Pairwise similarity combines category Jaccard overlap (0.7) and a district match (0.3). An uncovered-interest fraction adds up to 0.3. IDs break ties consistently. [Carbonell and Goldstein on MMR](https://doi.org/10.1145/290941.291025)
+- Previous suggestions receive a 0.15 penalty. After the first selection, eligible discoveries receive a 0.1 boost until one is selected. The median threshold uses the middle score rounded up to the upper middle when the number of scores is even. The boost is bounded so popularity cannot introduce an unrelated candidate. These weights are initial heuristics. Ranking runs over the existing eligible catalog in memory, with up to 12 selections and no API, schema, or configuration changes.
+- Next, evaluate Sentence-BERT description matching against the category baseline on labeled traveler interests. Compare relevance at the shortlist cutoff, category and district diversity, and exposure of lesser-known attractions. Version embeddings by model and attraction content so catalog edits can trigger refreshes. The existing category scorer can serve as a fallback. [Sentence-BERT paper](https://aclanthology.org/D19-1410/)
+- Build attraction, category, and district relationships from the catalog as the initial knowledge graph, using stable attraction IDs. Add RAG after curated facts carry source URLs and verification dates. Travel answers should cite retrieved evidence and indicate when it cannot support an answer, especially for time-sensitive fields such as admission and hours.
+
+## 2026-11-24 · Traveler reservation requests · BOOK-01, ADMIN-01, UI-15
+
+- This extends ADMIN-01 manual booking management to traveler requests. GET and POST `/api/auth/me/bookings` use the existing bearer session and return `{ bookings }` and `{ booking }`. POST accepts `type`, ordered `attractionIds`, ISO calendar `visitDate`, integer `partySize`, and, for itinerary requests, `tripDays` and optional `hotelId`. POST `/api/auth/me/booking-hotels` accepts the itinerary selection and returns `{ hotels }`. Invalid selections return 400 and missing or invalid sessions return 401.
+- Both booking types use the existing MongoDB `bookings` collection. Traveler requests include the owner ID and catalog snapshots for ordered stops and the optional hotel. The same day grouping as the Flutter preview is applied on the server. A sparse unique index deduplicates identical requests, including concurrent submissions, while allowing existing manual bookings without request keys. This also means a traveler cannot create a second identical request by resubmitting. Administrators use the existing status endpoint.
+- Operators populate the `hotels` collection with `name`, `district`, and `active`. Matching uses case-insensitive district names from active stops. One optional hotel covers the requested stay. Check-in is the itinerary start date and checkout follows after the trip length minus one night, with a one-night minimum. Dates are treated as Sri Lanka calendar dates. The catalog records potential hotels and the team reviews availability manually.
+- Flutter uses the existing authenticated transport and exposes booking from attraction details and itinerary previews, with history under Profile. No new environment configuration is required.
+
+## 2026-11-24 · Recommendation regeneration feedback · REC-01, UI-11
+
+- Keep the existing relevance, diversity, and repeat scoring. If regeneration reaches its final slot without selecting a new eligible attraction, use the highest-scoring eligible attraction absent from the previous shortlist. Existing removal, fee, and duration filters still apply. The API contract stays the same.
+- Flutter keeps the regenerate button visible while the request runs and reports how many new places arrived or that the current preferences have no new matches.
+
+## 2026-11-24 · Full itinerary in booking review · BOOK-01, UI-12
+
+- The booking review uses the itinerary preview's existing day groups. Submitted bookings use the day numbers and trip duration from the saved booking document. Both render every day and label days without stops as free. No API or schema changes are needed.
+
+## 2026-11-27 · Hosted booking payments · BOOK-02, BOOK-01, ADMIN-01, UI-09
+
+- This extends the traveler reservation flow with PayHere hosted checkout in an external browser. LKR amounts are stored in minor units. The server snapshots listed per-person entry fees multiplied by party size and one configurable platform charge. Catalog amounts drive checkout, while UI-only indicative prices and optional hotel costs are outside the online total.
+- POST `/api/auth/me/bookings` stores the price snapshot on creation. Authenticated POST `/api/auth/me/bookings/:id/review` returns the current booking and prices eligible legacy pending bookings. Authenticated POST `/api/auth/me/bookings/:id/checkout` returns a short-lived HTTPS checkout URL for the owner. The browser collects billing details before a conditional update claims the order for gateway submission. Billing address fields are forwarded to PayHere and are excluded from booking storage.
+- Public POST `/api/payments/notify` checks PayHere’s signed merchant ID, order, currency, amount and result. A conditional write changes the payment and booking to paid and confirmed together. Pending notifications leave the order in progress. Failed or cancelled notifications allow a new attempt, with a new order ID. An in-progress handoff stays protected against resubmission while awaiting PayHere’s result. Operations can use the merchant dashboard to reconcile an abandoned or unresolved handoff. Browser return is informational. A chargeback is surfaced as a payment state for admin review. [PayHere Checkout API](https://support.payhere.lk/api-%26-mobile-sdk/checkout-api)
+- Set `BOOKING_PLATFORM_FEE_MINOR` to the positive LKR charge in cents. Checkout requires `PAYHERE_MERCHANT_ID`, `PAYHERE_MERCHANT_SECRET`, `PAYHERE_MODE` (`sandbox` or `live`), and `PAYHERE_PUBLIC_URL` (the approved, publicly reachable HTTPS origin with no trailing slash). Switch to the live account only after validating the sandbox callback against that deployment.
+- Admin status writes run conditionally against the current payment state to avoid races with gateway callbacks. Unpaid traveler bookings cannot be manually confirmed or completed. Existing manual entries retain their status controls, and previously confirmed legacy traveler bookings can be completed. The admin cancel action changes only the reservation state.
+
+## 2026-11-27 · Sample pricing and demo checkout · BOOK-03, BOOK-02, ADMIN-01
+
+- Local development opts in with `BOOKING_DEMO_MODE=true`. Production and live PayHere mode disable the demo path. Unknown catalog prices use a stable LKR sample selected by attraction ID without changing catalog data. Demo quotes default to a LKR 250 platform charge unless configured and carry a permanent demo marker.
+- Authenticated POST `/api/auth/me/bookings/:id/demo-payment` confirms an eligible pending demo booking in a conditional write and returns `{ booking }`. It records a synthetic payment reference and returns the saved result on retry. Demo quotes cannot be sent to PayHere. Existing pending bookings without a quote use the currently enabled pricing mode when reviewed.
+
+## 2026-11-27 · Card selection before confirmation · BOOK-04, BOOK-02, BOOK-03
+
+- Both checkout endpoints accept `{ method }` with `VISA` or `MASTER`. Store the selected network with the payment attempt and forward it as PayHere’s `payment_method`. The hosted form sends the backend origin as its referrer for merchant-domain validation. Pre-existing links without a stored method fall back to PayHere’s own selector. Card credentials are entered at PayHere. [PayHere Checkout API](https://support.payhere.lk/api-%26-mobile-sdk/checkout-api)
+- The traveler checkout uses normal price and confirmation labels for local bookings and explains that no money will be charged. Internal quote markers and the admin checkout label identify these records for reconciliation.
+
+## 2026-11-27 · Local card entry form · BOOK-04, BOOK-03
+
+- This replaces the checkout’s no-charge notice with a test-card entry screen. Flutter validates the selected network’s fixed test number, cardholder name, expiry month, and three-digit security code in a dialog. The form sends only a confirmation result to the parent widget, and the existing API receives only the network code. No card field values are persisted or sent to the backend. Live card entry remains hosted by PayHere.
+
+## 2026-11-27 · Admin visual refresh · ADMIN-02, ADMIN-01, UI-06
+
+- The React dashboard uses CSS variables for the Flutter palette and imports the existing Sigiriya illustration from the mobile assets. Vite can serve that asset directory in development, and its production build bundles the illustration. Responsive CSS stacks the sign-in panels and navigation on compact screens and preserves horizontal scrolling for the management tables.
+- Filter buttons use counts derived from the existing loaded records and share the current search and filter state. The redesign uses the existing API, authentication and management actions.
+
+## 2026-11-27 · Hotel operations, payment monitoring, and reports · ADMIN-03, ADMIN-01, BOOK-01, BOOK-02
+
+- Protected `/api/admin/hotels` GET and POST list and create hotel records. PUT `/api/admin/hotels/:id` edits name and district, and PATCH `/api/admin/hotels/:id/visibility` accepts `{ active }`. Writes return `{ hotel }`. Archiving uses the existing active field so traveler checkout and historical snapshots keep their existing semantics.
+- Protected GET `/api/admin/payments` returns `{ payments }` using the payment and pricing snapshots on traveler bookings. This is a monitoring view of the latest recorded state per booking. New attempts record their checkout environment, and a compatible legacy checkout can record its mode when the active merchant verifies it. Pre-existing paid rows without a mode are unclassified unless marked as local.
+- Protected GET `/api/admin/reports` returns `{ report }`. Repositories count account and active hotel records and aggregate bookings by status, by the latest twelve populated Sri Lanka calendar months, and by paid LKR checkout type. Platform fee totals are gross of processor fees and other costs. Manual booking entries contribute to booking counts. The payment snapshot provides collections on record without settlement or refund reconciliation.
+
+
+## 2026-11-29 · Nightly lodging charges · BOOK-01, BOOK-02, BOOK-03, ADMIN-03
+
+- This updates the hosted payment quote to include lodging. The admin hotel API accepts a positive integer `nightlyRateMinor` in LKR cents. Legacy admin clients can omit it. The traveler hotel options return the rate and indicate sample rates. Standard checkout offers only priced hotels. Local demo checkout uses a labeled LKR 7,500 nightly sample for unrated hotels.
+- The server snapshots the rate, nights, subtotal, and sample marker in `pricing.lodging`. The subtotal uses one nightly rate for the booking party and the same night count as check-out. It contributes to the existing payment and reporting total. Availability still uses the manual process.
+- Review and duplicate submission can add lodging to earlier pending hotel quotes with no payment attempt when a rate is available. Quotes with a payment attempt, and earlier quotes without an available rate, retain their original totals. Conditional writes protect existing attempts when upgrading a quote.
+
+## 2026-11-29 · Held–Karp visit order · ROUTE-01, UI-11
+
+- The standalone backend service uses a bitmask for the visited stops and stores the lowest travel time for each set and endpoint. It keeps predecessors to reconstruct the order, choosing the cheapest endpoint with the full set. This solves the fixed-start, open-end route with directional costs in O(n² × 2ⁿ) time and O(n × 2ⁿ) space, bounded by the existing 12-stop limit.
+- The service receives a matrix of minutes in memory and returns stop indices and total minutes. The route endpoint continues to use the existing nearest-stop service until the travel-time source is integrated. This milestone introduces no HTTP API, database, dependency, or configuration changes.
+
+## 2026-11-29 · Guided Local Search for larger routes · ROUTE-02, ROUTE-01
+
+- The standalone Python prototype uses OR-Tools Routing with `PATH_CHEAPEST_ARC` followed by `GUIDED_LOCAL_SEARCH`. A zero-cost artificial endpoint allows any last attraction. The solver operates on integer milliseconds, with the returned total computed from the original matrix. The default search budget is 500 ms and applies to the solver search, after matrix validation and setup.
+- The prototype compares the solver result with the existing nearest-neighbor approach evaluated against the same supplied times. It returns the cheaper order so a short search or rounding cannot degrade the baseline. Held–Karp supplies an exact comparison for small cases. The heuristic trades a global optimality guarantee for predictable search time. The matrix itself still requires quadratic storage.
+- Install the isolated Python dependency from `backend/requirements-route.txt`. The prototype introduces no HTTP API or deployment configuration changes. OSRM integration will supply driving matrices in a later milestone.
+
+## 2026-11-29 · Offline interest relevance model · REC-02, REC-01
+
+- Start with one-vs-rest multinomial naïve Bayes using description word counts, add-one smoothing, and equal class priors. Save learned log-likelihood ratios per word and interest as versioned JSON. Interest labels can overlap. Ranking uses the sum of learned word weights, and ignores unseen words.
+- The hand-labeled CSV has 24 training attractions and eight held-out attractions. Its explicit split makes runs reproducible and keeps held-out words out of vocabulary fitting. The small, curated benchmark measures prototype behavior. It gives limited coverage of vocabulary and provides no traveler outcome data.
+- This adds an offline Python 3.10+ command with standard-library dependencies. There are no API, database, or deployment configuration changes. Sentence-BERT evaluation and integration with diversity and eligibility filters remain separate work.
