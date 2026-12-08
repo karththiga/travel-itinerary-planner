@@ -55,8 +55,7 @@ class AttractionEditorial {
   static const _elephantPass = AttractionEditorial(
     image: 'elephant-pass',
     suggestedVisit: '15–30 min for a stop',
-    visitorNote:
-        'Use a designated stopping area away from the main road.',
+    visitorNote: 'Use a designated stopping area away from the main road.',
   );
   static const _sangupiddy = AttractionEditorial(
     image: 'sangupiddy',

@@ -28,9 +28,31 @@ const attractionSchema = new mongoose.Schema({
   description: {
     type: String
   },
+  // Credit for a description taken from Wikipedia (DATA-04). Absent for curated text.
+  descriptionSource: {
+    type: new mongoose.Schema({
+      name: { type: String, required: true, maxlength: 50 },
+      title: { type: String, required: true, maxlength: 300 },
+      url: { type: String, maxlength: 500 },
+      license: { type: String, required: true, maxlength: 100 },
+      licenseUrl: { type: String, maxlength: 300 },
+    }, { _id: false }),
+    default: undefined,
+  },
   latitude: {
     type: Number,
     required: true
+  },
+  // Source of looked-up coordinates (DATA-05). Absent for curated or sampled coordinates.
+  coordinateSource: {
+    type: new mongoose.Schema({
+      name: { type: String, required: true, enum: ['OpenStreetMap', 'Wikidata'] },
+      ref: { type: String, maxlength: 100 },
+      url: { type: String, maxlength: 500 },
+      license: { type: String, required: true, maxlength: 100 },
+      licenseUrl: { type: String, maxlength: 300 },
+    }, { _id: false }),
+    default: undefined,
   },
   longitude: {
     type: Number,
@@ -71,7 +93,22 @@ const attractionSchema = new mongoose.Schema({
   popularityScore: {
     type: Number,
     default: 0
-  }
+  },
+  // Sri Lankan tourism context (DATA-03), used by the knowledge graph and later ranking stages.
+  province: { type: String, trim: true },
+  avgRating: { type: Number, min: 0, max: 5 },
+  // Calendar months (1–12) that the source names as the best time to visit, plus its wording.
+  bestMonths: { type: [{ type: Number, min: 1, max: 12 }], default: undefined },
+  bestTimeNote: { type: String, trim: true, maxlength: 300 },
+  // Planner interests from the source tags (History, Nature, Beach, …).
+  interests: { type: [String], default: undefined },
+  budgetUsdLow: { type: Number, min: 0 },
+  budgetUsdHigh: { type: Number, min: 0 },
+  // core: backend/data/attractions.csv; lesser-known: backend/data/lesser_known_candidates_cleaned.csv.
+  catalogSource: { type: String, enum: ['core', 'lesser-known'] },
+  // Fields currently holding generated placeholder values awaiting data cleanup. A later import
+  // with real values replaces them and drops the field from this list.
+  sampleFields: { type: [String], default: undefined },
 });
 
 module.exports = mongoose.model('Attraction', attractionSchema);

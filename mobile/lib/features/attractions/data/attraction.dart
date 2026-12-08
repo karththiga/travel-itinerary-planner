@@ -44,6 +44,77 @@ class AttractionPhotoInfo {
   }
 }
 
+/// Where a description came from (Wikipedia) and the credit its licence requires.
+class DescriptionSourceInfo {
+  const DescriptionSourceInfo({
+    required this.name,
+    required this.title,
+    required this.license,
+    this.url,
+    this.licenseUrl,
+  });
+
+  final String name;
+  final String title;
+  final String license;
+  final String? url;
+  final String? licenseUrl;
+
+  String get credit => 'Text: $name, "$title" · $license';
+
+  static DescriptionSourceInfo? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final name = json['name'];
+    final title = json['title'];
+    final license = json['license'];
+    if (name is! String || title is! String || license is! String) return null;
+    return DescriptionSourceInfo(
+      name: name,
+      title: title,
+      license: license,
+      url: json['url'] is String ? json['url'] as String : null,
+      licenseUrl: json['licenseUrl'] is String
+          ? json['licenseUrl'] as String
+          : null,
+    );
+  }
+}
+
+/// Where looked-up coordinates came from (OpenStreetMap or Wikidata).
+class CoordinateSourceInfo {
+  const CoordinateSourceInfo({
+    required this.name,
+    required this.license,
+    this.url,
+    this.licenseUrl,
+  });
+
+  final String name;
+  final String license;
+  final String? url;
+  final String? licenseUrl;
+
+  /// OpenStreetMap's licence asks for this exact wording.
+  String get credit => name == 'OpenStreetMap'
+      ? 'Location: © OpenStreetMap contributors'
+      : 'Location: $name';
+
+  static CoordinateSourceInfo? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final name = json['name'];
+    final license = json['license'];
+    if (name is! String || license is! String) return null;
+    return CoordinateSourceInfo(
+      name: name,
+      license: license,
+      url: json['url'] is String ? json['url'] as String : null,
+      licenseUrl: json['licenseUrl'] is String
+          ? json['licenseUrl'] as String
+          : null,
+    );
+  }
+}
+
 class Attraction {
   final String id;
   final String name;
@@ -52,8 +123,10 @@ class Attraction {
   final String district;
   final String category;
   final String description;
+  final DescriptionSourceInfo? descriptionSource;
   final double latitude;
   final double longitude;
+  final CoordinateSourceInfo? coordinateSource;
   final String openingTime;
   final String closingTime;
   final int estimatedVisitDuration;
@@ -71,8 +144,10 @@ class Attraction {
     required this.district,
     required this.category,
     required this.description,
+    this.descriptionSource,
     required this.latitude,
     required this.longitude,
+    this.coordinateSource,
     required this.openingTime,
     required this.closingTime,
     required this.estimatedVisitDuration,
@@ -121,8 +196,12 @@ class Attraction {
       district: json['district'] ?? '',
       category: json['category'] ?? '',
       description: json['description'] ?? '',
+      descriptionSource: DescriptionSourceInfo.fromJson(
+        json['descriptionSource'],
+      ),
       latitude: (json['latitude'] ?? 0).toDouble(),
       longitude: (json['longitude'] ?? 0).toDouble(),
+      coordinateSource: CoordinateSourceInfo.fromJson(json['coordinateSource']),
       openingTime: json['openingTime'] ?? '',
       closingTime: json['closingTime'] ?? '',
       estimatedVisitDuration:

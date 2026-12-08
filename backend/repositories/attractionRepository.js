@@ -65,18 +65,58 @@ async function findCatalogMatch(catalogId, names) {
     .exec();
 }
 
-function insertCatalogEntry(id, { catalogId, fill, refresh }) {
-  return Attraction.create({ _id: id, catalogId, ...defined(fill), ...defined(refresh) });
+// Fields whose value can come from a reviewed outside source, and the field holding its credit.
+const SOURCED_FIELDS = { description: 'descriptionSource', latitude: 'coordinateSource', longitude: 'coordinateSource' };
+
+const isEmpty = (value) => value == null || value === '' || (Array.isArray(value) && value.length === 0);
+
+function insertCatalogEntry(id, { catalogId, fill, refresh, sample = {} }) {
+  const sampleFields = Object.keys(defined(sample)).sort();
+  return Attraction.create({
+    _id: id,
+    catalogId,
+    ...defined(sample),
+    ...defined(fill),
+    ...defined(refresh),
+    ...(sampleFields.length && { sampleFields }),
+  });
 }
 
-// Overwrites admission and hours from the catalog, and fills other fields only where empty.
-function updateCatalogEntry(existing, { catalogId, names, fill, refresh }) {
+// Overwrites admission and hours from the catalog and fills other fields only where empty.
+// Real values also replace sampled placeholders (DATA-03). Samples fill empty fields and
+// refresh earlier samples, and never overwrite real values.
+function updateCatalogEntry(existing, { catalogId, names, fill, refresh, sample = {} }) {
+  const held = new Set(existing.sampleFields ?? []);
   const $set = { catalogId, ...defined(refresh) };
   const $unset = {};
+  for (const field of Object.keys(defined(refresh))) held.delete(field);
   for (const field of CATALOG_OWNED_FIELDS) if (refresh[field] === undefined) $unset[field] = 1;
   for (const [field, value] of Object.entries(defined(fill))) {
-    if (field !== 'name' && field !== 'aliases' && (existing[field] == null || existing[field] === '')) $set[field] = value;
+    if (field === 'name' || field === 'aliases') continue;
+    // A credit belongs to the value it came with, so it is written only alongside that value.
+    if (Object.values(SOURCED_FIELDS).includes(field)) continue;
+    // Looked-up values give way to curated values or a newer review; curated values are kept
+    // (DATA-04, DATA-05).
+    const replaceable = field in SOURCED_FIELDS && existing[SOURCED_FIELDS[field]];
+    if (isEmpty(existing[field]) || held.has(field) || replaceable) {
+      $set[field] = value;
+      held.delete(field);
+    }
   }
+  for (const [field, source] of Object.entries(SOURCED_FIELDS)) {
+    if (!(field in $set) || source in $set) continue;
+    if (fill[source]) $set[source] = fill[source];
+    else if (existing[source]) $unset[source] = 1;
+  }
+  for (const [field, value] of Object.entries(defined(sample))) {
+    if (field in $set) continue;
+    if (isEmpty(existing[field]) || held.has(field)) {
+      $set[field] = value;
+      held.add(field);
+    }
+  }
+  if (held.size) $set.sampleFields = [...held].sort();
+  else if (existing.sampleFields) $unset.sampleFields = 1;
   const aliases = names.filter((name) => name.toLowerCase() !== existing.name.toLowerCase());
   return Attraction.updateOne(
     { _id: existing._id },
@@ -87,6 +127,16 @@ function updateCatalogEntry(existing, { catalogId, names, fill, refresh }) {
     },
     { runValidators: true },
   ).exec();
+}
+
+// Active attractions with the fields the knowledge graph needs (DATA-03).
+async function listForKnowledgeGraph() {
+  return Attraction.find({ archived: { $ne: true } })
+    .select('+catalogId name district province category description entryFee freeAdmission interests environment ' +
+      'bestMonths latitude longitude ' +
+      'avgRating popularityScore estimatedVisitDuration openingTime closingTime catalogSource sampleFields')
+    .lean()
+    .exec();
 }
 
 function listForAdmin() {
@@ -102,5 +152,6 @@ function update(id, changes) {
 }
 
 module.exports = {
-  list, listByIds, insertMissing, findCatalogMatch, insertCatalogEntry, updateCatalogEntry, listForAdmin, create, update,
+  list, listByIds, insertMissing, findCatalogMatch, insertCatalogEntry, updateCatalogEntry, listForKnowledgeGraph,
+  listForAdmin, create, update,
 };

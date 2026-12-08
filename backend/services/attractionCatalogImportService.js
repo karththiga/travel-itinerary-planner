@@ -2,6 +2,10 @@
 // imports them. Parsing and mapping are pure so they can be tested without MongoDB.
 const { createHash } = require('node:crypto');
 const attractions = require('../repositories/attractionRepository');
+const { interestsFor } = require('./recommendationService');
+const { buildReference, sampleFor } = require('./catalogSampleService');
+const { descriptionFor } = require('./descriptionSourceService');
+const { coordinatesFor } = require('./coordinateSourceService');
 
 // RFC 4180 CSV: quoted fields, doubled quotes, commas and newlines inside quotes, CRLF or LF.
 function parseCsv(text) {
@@ -100,6 +104,38 @@ function categoryFor(row) {
   return [...new Set(labels)].join(' • ') || 'Attraction';
 }
 
+const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september',
+  'october', 'november', 'december'];
+
+// "December to March (dry season)" → [12, 1, 2, 3]. Text in other shapes gives no months.
+function parseBestMonths(text) {
+  const match = /^([a-z]+)\s+to\s+([a-z]+)/i.exec((text ?? '').trim());
+  if (!match) return undefined;
+  const from = MONTHS.indexOf(match[1].toLowerCase());
+  const to = MONTHS.indexOf(match[2].toLowerCase());
+  if (from === -1 || to === -1) return undefined;
+  const months = [];
+  for (let month = from; ; month = (month + 1) % 12) {
+    months.push(month + 1);
+    if (month === to) break;
+  }
+  return months;
+}
+
+// Source interest tags → planner interests. Tags with no planner interest (photography,
+// family-friendly, nightlife, shopping) are dropped.
+const TAG_INTERESTS = {
+  history: 'History', culture: 'Culture', nature: 'Nature', beaches: 'Beach', wildlife: 'Wildlife',
+  adventure: 'Adventure', hiking: 'Adventure', food: 'Food', tea: 'Nature', viewpoint: 'Nature',
+};
+
+// Interests from the source tags plus those the category words already match in recommendations.
+function interestsOf(tagText, category) {
+  const fromTags = (tagText ?? '').split('|').map((tag) => TAG_INTERESTS[tag.trim()]).filter(Boolean);
+  const interests = [...new Set([...fromTags, ...interestsFor({ category })])];
+  return interests.length ? interests : undefined;
+}
+
 function optionalNumber(text) {
   if (text == null || text.trim() === '') return undefined;
   const value = Number(text);
@@ -137,6 +173,7 @@ function mapRow(row, photos = {}) {
   // source of borrowed details or coordinates (e.g. Sigiriya Museum → Sigiriya Rock Fortress).
   const aliases = row.match_note === 'exact match' && row.matched_place &&
     row.matched_place.toLowerCase() !== name.toLowerCase() ? [row.matched_place] : [];
+  const category = categoryFor(row);
   return {
     catalogId: row.attraction_id,
     names: [name, ...aliases],
@@ -150,26 +187,127 @@ function mapRow(row, photos = {}) {
       aliases: aliases.length ? aliases : undefined,
       location: row.Located_City || row.District,
       district: row.District,
-      category: categoryFor(row),
+      category,
       description: row.description || undefined,
       latitude,
       longitude,
       estimatedVisitDuration: optionalNumber(row.visit_minutes),
       environment: ENVIRONMENTS[row.indoor_outdoor],
       popularityScore: optionalNumber(row.review_count),
+      province: row.Province || undefined,
+      avgRating: optionalNumber(row.avg_rating),
+      bestMonths: parseBestMonths(row.best_time),
+      bestTimeNote: row.best_time || undefined,
+      interests: interestsOf(row.interests, category),
+      budgetUsdLow: optionalNumber(row.budget_usd_low),
+      budgetUsdHigh: optionalNumber(row.budget_usd_high),
+      catalogSource: 'core',
     },
+    categoryKey: row.category || undefined,
   };
 }
 
+// Stable catalog id for a lesser-known candidate, which has no id column: L + name digest.
+function lesserKnownId(name) {
+  const key = name.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  return `L${createHash('sha256').update(`lesser-known:${key}`).digest('hex').slice(0, 6).toUpperCase()}`;
+}
+
+// Why a lesser-known candidate row is not imported, or null when it is.
+function lesserKnownSkipReason(row) {
+  if (row.status === 'new') return null;
+  if (row.status === 'existing') return `already in the catalog as ${row.existing_id || 'an existing attraction'}`;
+  if (row.status === 'duplicate') return `duplicate of ${row.merge_into || 'another candidate'}`;
+  if (row.status === 'not_attraction') return `not an attraction${row.note ? ` (${row.note})` : ''}`;
+  return `unrecognized status "${row.status}"`;
+}
+
+// Maps a "new" row of lesser_known_candidates_cleaned.csv. District text such as
+// "Nuwara Eliya (Hatton area)" gives the district and a location. Optional detail columns are
+// used when filled in; otherwise the import samples them.
+function mapLesserKnownRow(row) {
+  const name = row.Destination?.trim();
+  const districtMatch = /^([^(]+?)\s*(?:\(([^)]+)\))?$/.exec(row.District?.trim() ?? '');
+  if (!name || !districtMatch) throw new Error(`Lesser-known row "${name || '(no name)'}" needs a name and district.`);
+  const district = districtMatch[1].trim();
+  const categoryKey = row.category && row.category !== 'other' ? row.category : undefined;
+  const category = categoryFor({ category: categoryKey ?? '', Location_Type: '', interests: '' });
+  const latitude = optionalNumber(row.latitude);
+  const longitude = optionalNumber(row.longitude);
+  const hasCoordinates = latitude !== undefined && longitude !== undefined &&
+    Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180;
+  return {
+    catalogId: lesserKnownId(name),
+    names: [name],
+    refresh: {
+      ...parseEntryFee(row.entry_fee_lkr),
+      ...parseOpeningHours(row.opening_hours),
+    },
+    fill: {
+      name,
+      location: districtMatch[2]?.trim() || district,
+      district,
+      category,
+      description: row.description || undefined,
+      latitude: hasCoordinates ? latitude : undefined,
+      longitude: hasCoordinates ? longitude : undefined,
+      estimatedVisitDuration: optionalNumber(row.visit_minutes),
+      environment: ENVIRONMENTS[row.indoor_outdoor],
+      popularityScore: optionalNumber(row.review_count),
+      interests: interestsOf('', category),
+      catalogSource: 'lesser-known',
+    },
+    categoryKey,
+  };
+}
+
+// Maps both sources and adds sampled placeholders for missing fields. Core rows calibrate
+// the samples. descriptions (data/attractionDescriptions.json, keyed by catalog id) supplies
+// reviewed Wikipedia text with its credit where a row has no description (DATA-04), and
+// coordinates (data/attractionCoordinates.json) supplies reviewed OpenStreetMap or Wikidata
+// positions where a row has none (DATA-05). Returns { entries, skipped }.
+function planEntries(rows, { photos = {}, lesserKnownRows = [], descriptions = {}, coordinates = {} } = {}) {
+  const core = rows.map((row) => mapRow(row, photos));
+  const reference = buildReference(core);
+  const skipped = [];
+  const lesser = lesserKnownRows.flatMap((row) => {
+    const reason = lesserKnownSkipReason(row);
+    if (reason) {
+      skipped.push(`${row.Destination}: ${reason}`);
+      return [];
+    }
+    return [mapLesserKnownRow(row)];
+  });
+  // A known district determines the province, so it is filled rather than sampled.
+  for (const entry of lesser) entry.fill.province = reference.districts.get(entry.fill.district)?.province;
+  for (const entry of [...core, ...lesser]) {
+    const fetched = entry.fill.description ? null : descriptionFor(descriptions[entry.catalogId]);
+    if (fetched) Object.assign(entry.fill, fetched);
+    const located = entry.fill.latitude === undefined ? coordinatesFor(coordinates[entry.catalogId]) : null;
+    if (located) Object.assign(entry.fill, located);
+  }
+  const entries = [...core, ...lesser].map((entry) => {
+    const { values } = sampleFor(entry, reference);
+    return { ...entry, sample: values };
+  });
+  return { entries, skipped };
+}
+
 // Plans the import against the database, then applies it unless dryRun is set.
-async function importCatalog(rows, { dryRun = false, photos = {} } = {}) {
-  const entries = rows.map((row) => mapRow(row, photos));
+async function importCatalog(rows, {
+  dryRun = false, photos = {}, lesserKnownRows = [], descriptions = {}, coordinates = {},
+} = {}) {
+  const { entries, skipped } = planEntries(rows, { photos, lesserKnownRows, descriptions, coordinates });
   const seen = new Set();
   for (const { catalogId } of entries) {
     if (seen.has(catalogId)) throw new Error(`Duplicate attraction_id ${catalogId}.`);
     seen.add(catalogId);
   }
-  const summary = { inserted: [], updated: [], linked: [], conflicts: [] };
+  const sampled = {};
+  for (const entry of entries) {
+    for (const field of Object.keys(entry.sample)) sampled[field] = (sampled[field] ?? 0) + 1;
+  }
+  const summary = { inserted: [], updated: [], linked: [], conflicts: [], skipped, sampled };
   const claimed = new Map();
   for (const entry of entries) {
     const existing = await attractions.findCatalogMatch(entry.catalogId, entry.names);
@@ -192,4 +330,7 @@ async function importCatalog(rows, { dryRun = false, photos = {} } = {}) {
   return summary;
 }
 
-module.exports = { parseCsv, parseEntryFee, parseOpeningHours, categoryFor, mapRow, importCatalog };
+module.exports = {
+  parseCsv, parseEntryFee, parseOpeningHours, parseBestMonths, categoryFor, mapRow, mapLesserKnownRow,
+  lesserKnownId, planEntries, importCatalog,
+};

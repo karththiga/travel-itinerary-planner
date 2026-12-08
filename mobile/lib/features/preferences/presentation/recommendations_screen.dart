@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -29,7 +32,14 @@ class RecommendationsScreen extends StatefulWidget {
   State<RecommendationsScreen> createState() => _RecommendationsScreenState();
 }
 
+String _newSessionId() {
+  final random = Random.secure();
+  return List.generate(16, (_) => random.nextInt(16).toRadixString(16)).join();
+}
+
 class _RecommendationsScreenState extends State<RecommendationsScreen> {
+  /// Groups this visit's feedback as one traveller session for model training.
+  final _sessionId = _newSessionId();
   final _excluded = <String>{};
   List<Recommendation> _items = [];
   bool _loading = false;
@@ -85,8 +95,15 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
     }
   }
 
+  void _sendFeedback(Map<String, RecommendationAction> actions) {
+    unawaited(
+      widget.repository.sendFeedback(widget.preferences, _sessionId, actions),
+    );
+  }
+
   Future<void> _createRoute() async {
     final ids = _items.map((item) => item.attraction.id).toList();
+    _sendFeedback({for (final id in ids) id: RecommendationAction.select});
     setState(() => _routing = true);
     try {
       final stops = await widget.repository.createRoute(ids);
@@ -194,12 +211,24 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
                       saved:
                           bookmarks?.contains(item.attraction.bookmarkKey) ??
                           false,
-                      onSave: () =>
-                          widget.onToggleSaved(item.attraction.bookmarkKey),
+                      onSave: () {
+                        if (!(bookmarks?.contains(
+                              item.attraction.bookmarkKey,
+                            ) ??
+                            false)) {
+                          _sendFeedback({
+                            item.attraction.id: RecommendationAction.bookmark,
+                          });
+                        }
+                        widget.onToggleSaved(item.attraction.bookmarkKey);
+                      },
                       onOpen: () => widget.onOpen(item.attraction),
                       onRemove: busy
                           ? null
                           : () => setState(() {
+                              _sendFeedback({
+                                item.attraction.id: RecommendationAction.remove,
+                              });
                               _refreshMessage = null;
                               _excluded.add(item.attraction.id);
                               _items.remove(item);
@@ -331,6 +360,10 @@ class _RecommendationCard extends StatelessWidget {
                         [
                           'Matches your ${item.matches.join(' and ').toLowerCase()} ${item.matches.length == 1 ? 'interest' : 'interests'}',
                           if (item.discovery) 'Lesser-known destination',
+                          // Model explanations beyond the interest match, e.g. a similar description.
+                          ...item.reasons.where(
+                            (reason) => !reason.startsWith('Matches your'),
+                          ),
                         ].join(' · '),
                       ),
                     ),

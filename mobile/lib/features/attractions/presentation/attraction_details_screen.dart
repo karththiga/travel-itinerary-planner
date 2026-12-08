@@ -151,6 +151,10 @@ class _AttractionDetailsScreenState extends State<AttractionDetailsScreen> {
                 if (place.description.trim().isNotEmpty) ...[
                   const SizedBox(height: 8),
                   Text(place.description),
+                  if (place.descriptionSource case final source?) ...[
+                    const SizedBox(height: 6),
+                    _DescriptionCredit(source: source),
+                  ],
                 ],
                 const SizedBox(height: 16),
                 Card(
@@ -201,6 +205,17 @@ class _AttractionDetailsScreenState extends State<AttractionDetailsScreen> {
                     ],
                   ),
                 ),
+                if (place.coordinateSource case final source?) ...[
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      _creditLink(context, source.credit, source.url),
+                      _creditLink(context, source.license, source.licenseUrl),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
@@ -227,6 +242,48 @@ class _Detail extends StatelessWidget {
   }
 }
 
+Widget _creditLink(BuildContext context, String label, String? url) {
+  final style = Theme.of(context).textTheme.bodySmall;
+  final uri = url == null ? null : Uri.tryParse(url);
+  if (uri == null || !uri.isScheme('https') || uri.host.isEmpty) {
+    return Text(label, style: style);
+  }
+  return Semantics(
+    link: true,
+    child: InkWell(
+      onTap: () => launchUrl(uri, mode: LaunchMode.externalApplication),
+      child: Text(
+        label,
+        style: style?.copyWith(decoration: TextDecoration.underline),
+      ),
+    ),
+  );
+}
+
+/// Credit for a description excerpted from Wikipedia (CC BY-SA).
+class _DescriptionCredit extends StatelessWidget {
+  const _DescriptionCredit({required this.source});
+
+  final DescriptionSourceInfo source;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 8,
+      runSpacing: 4,
+      children: [
+        _creditLink(
+          context,
+          'From ${source.name}: ${source.title}',
+          source.url,
+        ),
+        _creditLink(context, source.license, source.licenseUrl),
+        Text('Excerpt', style: Theme.of(context).textTheme.bodySmall),
+      ],
+    );
+  }
+}
+
 class _PhotoCredit extends StatelessWidget {
   const _PhotoCredit({required this.photo});
 
@@ -234,32 +291,16 @@ class _PhotoCredit extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = Theme.of(context).textTheme.bodySmall;
-
-    Widget creditLink(String label, String? url) {
-      final uri = url == null ? null : Uri.tryParse(url);
-      if (uri == null || !uri.isScheme('https') || uri.host.isEmpty) {
-        return Text(label, style: style);
-      }
-      return Semantics(
-        link: true,
-        child: InkWell(
-          onTap: () => launchUrl(uri, mode: LaunchMode.externalApplication),
-          child: Text(
-            label,
-            style: style?.copyWith(decoration: TextDecoration.underline),
-          ),
-        ),
-      );
-    }
-
     return Wrap(
       spacing: 8,
       runSpacing: 4,
       children: [
-        creditLink('Photo by ${photo.author}', photo.sourceUrl),
-        creditLink(photo.license, photo.licenseUrl),
-        Text('Resized for display', style: style),
+        _creditLink(context, 'Photo by ${photo.author}', photo.sourceUrl),
+        _creditLink(context, photo.license, photo.licenseUrl),
+        Text(
+          'Resized for display',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
       ],
     );
   }

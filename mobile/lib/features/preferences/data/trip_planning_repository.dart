@@ -20,20 +20,34 @@ class TripPreferences {
 }
 
 class Recommendation {
-  const Recommendation(this.attraction, this.matches, this.discovery);
+  const Recommendation(
+    this.attraction,
+    this.matches,
+    this.discovery, {
+    this.reasons = const [],
+  });
 
   final Attraction attraction;
   final List<String> matches;
   final bool discovery;
+
+  /// Explanations from the relevance model (REC-04); empty when tag matching ranked the list.
+  final List<String> reasons;
 
   factory Recommendation.fromJson(Map<String, dynamic> json) {
     return Recommendation(
       Attraction.fromJson(json['attraction'] as Map<String, dynamic>),
       List<String>.from(json['matches'] as List),
       json['discovery'] == true,
+      reasons: json['reasons'] is List
+          ? List<String>.from(json['reasons'] as List)
+          : const [],
     );
   }
 }
+
+/// What a traveller did with a suggestion: kept it in a route, bookmarked it, or removed it.
+enum RecommendationAction { select, bookmark, remove }
 
 class RoadRoute {
   const RoadRoute(
@@ -69,6 +83,34 @@ class TripPlanningRepository {
       'previous': previous,
     });
     return rows.map(Recommendation.fromJson).toList();
+  }
+
+  /// Records implicit relevance labels for training (REC-04). Feedback is best effort: failures are
+  /// ignored so they never interrupt planning.
+  Future<void> sendFeedback(
+    TripPreferences preferences,
+    String sessionId,
+    Map<String, RecommendationAction> actions,
+  ) async {
+    if (actions.isEmpty) return;
+    try {
+      await _api.planTrip('recommendations/feedback', {
+        'sessionId': sessionId,
+        'preferences': {
+          'interests': preferences.interests,
+          'tripDays': preferences.tripDays,
+          'budget': preferences.budget,
+          'groupType': preferences.groupType,
+          'transport': preferences.transport,
+        },
+        'events': [
+          for (final entry in actions.entries)
+            {'attractionId': entry.key, 'action': entry.value.name},
+        ],
+      });
+    } catch (_) {
+      // Feedback is optional.
+    }
   }
 
   Future<List<Attraction>> createRoute(List<String> ids) async {

@@ -7,3 +7,13 @@ backend/.env.idea/
 # Environment files
 .env
 **/.env
+
+# Python intelligence service
+backend/.venv-intelligence/
+backend/intelligence/artifacts/
+__pycache__/
+.pytest_cache/
+.claude/settings.local.json
+# Derived from Reviews.csv (third-party review content, licence unconfirmed): DATA-06
+backend/data/labelled/reviews_relevance.csv
+backend/data/labelled/review_texts.json

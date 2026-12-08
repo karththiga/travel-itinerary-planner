@@ -3,7 +3,8 @@ const service = require('../services/recommendationService');
 async function recommend(req, res) {
   const preferences = service.readPreferences(req.body);
   if (!preferences) return res.status(400).json({ message: 'Enter valid travel preferences.' });
-  return res.json({ recommendations: await service.recommend(preferences) });
+  const { recommendations, relevance } = await service.recommend(preferences);
+  return res.json({ recommendations, ranking: { relevance } });
 }
 
 async function route(req, res) {
