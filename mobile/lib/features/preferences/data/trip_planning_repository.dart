@@ -35,6 +35,20 @@ class Recommendation {
   }
 }
 
+class RoadRoute {
+  const RoadRoute(
+    this.coordinates,
+    this.distanceKm,
+    this.durationMinutes,
+    this.estimate,
+  );
+
+  final List<({double longitude, double latitude})> coordinates;
+  final double distanceKm;
+  final double durationMinutes;
+  final bool estimate;
+}
+
 class TripPlanningRepository {
   const TripPlanningRepository(this._api);
 
@@ -62,6 +76,34 @@ class TripPlanningRepository {
       'attractionIds': ids,
     });
     return rows.map(Attraction.fromJson).toList();
+  }
+
+  Future<RoadRoute?> roadRoute(List<String> ids, String transport) async {
+    final response = await _api.planTrip('road-route', {
+      'attractionIds': ids,
+      'transport': transport,
+    });
+    if (response.statusCode != 200) {
+      throw const TripPlanningException(
+        'Road routing is temporarily unavailable.',
+      );
+    }
+    final json =
+        jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+    final route = json['route'] as Map<String, dynamic>?;
+    if (route == null) return null;
+    return RoadRoute(
+      [
+        for (final point in route['coordinates'] as List)
+          (
+            longitude: (point[0] as num).toDouble(),
+            latitude: (point[1] as num).toDouble(),
+          ),
+      ],
+      (route['distanceKm'] as num).toDouble(),
+      (route['durationMinutes'] as num).toDouble(),
+      json['estimate'] == true,
+    );
   }
 
   Future<List<Map<String, dynamic>>> _request(

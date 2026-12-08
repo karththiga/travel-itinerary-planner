@@ -20,12 +20,14 @@ class ItineraryPreviewScreen extends StatelessWidget {
   const ItineraryPreviewScreen({
     super.key,
     required this.preferences,
+    required this.repository,
     required this.stops,
     required this.onOpen,
     this.onSave,
   });
 
   final TripPreferences preferences;
+  final TripPlanningRepository repository;
   final List<Attraction> stops;
   final ValueChanged<Attraction> onOpen;
   final Future<void> Function()? onSave;
@@ -35,6 +37,8 @@ class ItineraryPreviewScreen extends StatelessWidget {
       MaterialPageRoute<void>(
         builder: (context) => DayItineraryScreen(
           days: days,
+          repository: repository,
+          transport: preferences.transport,
           tripDays: preferences.tripDays,
           initialDay: initialDay,
           onOpen: onOpen,

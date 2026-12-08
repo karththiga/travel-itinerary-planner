@@ -2,6 +2,48 @@ import 'dart:convert';
 
 import 'admission.dart';
 
+/// A photo served by the API, with the credit its licence requires.
+class AttractionPhotoInfo {
+  const AttractionPhotoInfo({
+    required this.url,
+    required this.author,
+    required this.license,
+    this.licenseUrl,
+    this.sourceUrl,
+    this.caption,
+  });
+
+  final String url;
+  final String author;
+  final String license;
+  final String? licenseUrl;
+  final String? sourceUrl;
+  final String? caption;
+
+  String get credit => 'Photo: $author · $license';
+
+  static AttractionPhotoInfo? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final url = json['url'];
+    final author = json['author'];
+    final license = json['license'];
+    if (url is! String ||
+        !url.startsWith('/images/') ||
+        author is! String ||
+        license is! String) {
+      return null;
+    }
+    return AttractionPhotoInfo(
+      url: url,
+      author: author,
+      license: license,
+      licenseUrl: json['licenseUrl'] as String?,
+      sourceUrl: json['sourceUrl'] as String?,
+      caption: json['caption'] is String ? json['caption'] as String : null,
+    );
+  }
+}
+
 class Attraction {
   final String id;
   final String name;
@@ -19,6 +61,7 @@ class Attraction {
   final bool? freeAdmission;
   final String environment;
   final double popularityScore;
+  final AttractionPhotoInfo? photo;
 
   Attraction({
     required this.id,
@@ -37,6 +80,7 @@ class Attraction {
     this.freeAdmission,
     required this.environment,
     required this.popularityScore,
+    this.photo,
   });
 
   String get bookmarkKey => id.isEmpty
@@ -87,6 +131,7 @@ class Attraction {
       freeAdmission: json['freeAdmission'] as bool?,
       environment: json['environment'] ?? '',
       popularityScore: (json['popularityScore'] ?? 0).toDouble(),
+      photo: AttractionPhotoInfo.fromJson(json['photo']),
     );
   }
 }

@@ -188,6 +188,7 @@ class _SignedInShellState extends State<SignedInShell> {
       MaterialPageRoute<void>(
         builder: (context) => ItineraryPreviewScreen(
           preferences: trip.preferences,
+          repository: widget.tripPlanning,
           stops: trip.stops,
           onOpen: _openAttraction,
         ),

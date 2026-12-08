@@ -1,21 +1,27 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/theme/explore_lanka_theme.dart';
 import '../../attractions/data/attraction.dart';
 import '../data/travel_day.dart';
+import '../data/trip_planning_repository.dart';
 
 class DayRouteMapScreen extends StatefulWidget {
   const DayRouteMapScreen({
     super.key,
     required this.day,
     required this.stops,
+    required this.repository,
+    required this.transport,
     required this.onOpen,
   });
 
   final TravelDay day;
   final List<Attraction> stops;
+  final TripPlanningRepository repository;
+  final String transport;
   final ValueChanged<Attraction> onOpen;
 
   @override
@@ -25,6 +31,73 @@ class DayRouteMapScreen extends StatefulWidget {
 class _DayRouteMapScreenState extends State<DayRouteMapScreen> {
   final _transform = TransformationController();
   bool _expanded = false;
+  bool _loading = false;
+  bool _failed = false;
+  RoadRoute? _route;
+
+  bool get _canRoute =>
+      widget.stops.length > 1 && widget.stops.length == widget.day.stops.length;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_canRoute) _loadRoute();
+  }
+
+  Future<void> _loadRoute() async {
+    setState(() {
+      _loading = true;
+      _failed = false;
+    });
+    try {
+      final route = await widget.repository.roadRoute(
+        widget.stops.map((stop) => stop.id).toList(),
+        widget.transport,
+      );
+      if (!mounted) return;
+      _transform.value = Matrix4.identity();
+      setState(() {
+        _route = route;
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _failed = true;
+      });
+    }
+  }
+
+  Future<void> _openDirections(List<Attraction> stops) async {
+    String coordinates(Attraction stop) => '${stop.latitude},${stop.longitude}';
+    final mode = switch (widget.transport) {
+      'Walking' => 'walking',
+      'Public Transport' => 'transit',
+      _ => 'driving',
+    };
+    final uri = Uri.https('www.google.com', '/maps/dir/', {
+      'api': '1',
+      'origin': coordinates(stops.first),
+      'destination': coordinates(stops.last),
+      'travelmode': mode,
+      if (stops.length > 2)
+        'waypoints': stops
+            .skip(1)
+            .take(stops.length - 2)
+            .map(coordinates)
+            .join('|'),
+    });
+    try {
+      if (await launchUrl(uri, mode: LaunchMode.externalApplication)) return;
+    } catch (_) {
+      // A device without a URL handler can still use the in-app preview.
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Could not open Google Maps.')),
+    );
+  }
 
   @override
   void dispose() {
@@ -40,7 +113,20 @@ class _DayRouteMapScreenState extends State<DayRouteMapScreen> {
   @override
   Widget build(BuildContext context) {
     final stops = widget.stops;
-    final distance = _routeDistance(stops);
+    final route = _route;
+    final distance = route?.distanceKm ?? _routeDistance(stops);
+    final completeRoute = _canRoute && stops.length <= 5;
+    final status = switch ((_loading, _failed, route)) {
+      (true, _, _) => 'Finding the route…',
+      (_, true, _) => 'Road routing is temporarily unavailable.',
+      (_, _, final RoadRoute route) =>
+        '${route.estimate ? 'Driving estimate for public transport' : 'Estimated travel time'}: ${_formatDuration(route.durationMinutes)}',
+      _ when stops.length < widget.day.stops.length =>
+        'Some stops have no map coordinates. Showing available locations.',
+      _ when _canRoute =>
+        'No connected route was found for this transport option.',
+      _ => 'One mapped stop on this day.',
+    };
     final map = DecoratedBox(
       position: DecorationPosition.foreground,
       decoration: BoxDecoration(
@@ -55,7 +141,10 @@ class _DayRouteMapScreenState extends State<DayRouteMapScreen> {
             InteractiveViewer(
               transformationController: _transform,
               maxScale: 5,
-              child: CustomPaint(painter: _RoutePainter(stops)),
+              boundaryMargin: const EdgeInsets.all(48),
+              child: CustomPaint(
+                painter: _RoutePainter(stops, widget.day.stops, route),
+              ),
             ),
             Positioned(
               top: 12,
@@ -63,9 +152,9 @@ class _DayRouteMapScreenState extends State<DayRouteMapScreen> {
               child: Chip(
                 avatar: const Icon(Icons.route_outlined, size: 17),
                 label: Text(
-                  stops.length == 1
-                      ? '1 stop'
-                      : '${distance.toStringAsFixed(1)} km direct',
+                  !_canRoute
+                      ? '${stops.length} mapped'
+                      : '${distance.toStringAsFixed(1)} km ${route == null ? 'direct' : 'along route'}',
                 ),
                 backgroundColor: const Color(0xFF262C36),
                 side: const BorderSide(color: Color(0xFF465263)),
@@ -83,6 +172,15 @@ class _DayRouteMapScreenState extends State<DayRouteMapScreen> {
                 ),
               ),
             ),
+            if (route != null)
+              const Positioned(
+                bottom: 12,
+                left: 12,
+                child: Text(
+                  '© OpenStreetMap contributors',
+                  style: TextStyle(color: Colors.white70, fontSize: 10),
+                ),
+              ),
             Positioned(
               bottom: 12,
               right: 12,
@@ -100,6 +198,14 @@ class _DayRouteMapScreenState extends State<DayRouteMapScreen> {
       data: buildTripPlanningTheme(),
       child: Scaffold(
         appBar: AppBar(
+          actions: [
+            if (_expanded && completeRoute)
+              IconButton(
+                tooltip: 'Directions in Google Maps',
+                onPressed: () => _openDirections(stops),
+                icon: const Icon(Icons.directions_outlined),
+              ),
+          ],
           title: Text(
             'Day ${widget.day.number} — Route Preview',
             style: const TextStyle(fontWeight: FontWeight.w700),
@@ -118,12 +224,21 @@ class _DayRouteMapScreenState extends State<DayRouteMapScreen> {
                     children: [
                       AspectRatio(aspectRatio: 4 / 3, child: map),
                       const SizedBox(height: 14),
-                      const Text(
-                        'Straight-line preview of the suggested stop order. Check actual roads and travel times before leaving.',
-                        style: TextStyle(color: Color(0xFFCCCCCC)),
-                      ),
-                      if (stops.length < widget.day.stops.length)
-                        const Text('Some stops have no map coordinates.'),
+                      Text(status),
+                      if (_failed)
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton(
+                            onPressed: _loadRoute,
+                            child: const Text('Retry road route'),
+                          ),
+                        ),
+                      if (completeRoute)
+                        OutlinedButton.icon(
+                          onPressed: () => _openDirections(stops),
+                          icon: const Icon(Icons.directions_outlined),
+                          label: const Text('Directions in Google Maps'),
+                        ),
                       const SizedBox(height: 20),
                       const Text(
                         'Stops in order',
@@ -132,7 +247,7 @@ class _DayRouteMapScreenState extends State<DayRouteMapScreen> {
                           fontWeight: FontWeight.w700,
                         ),
                       ),
-                      for (final (index, stop) in stops.indexed)
+                      for (final (index, stop) in widget.day.stops.indexed)
                         ListTile(
                           contentPadding: EdgeInsets.zero,
                           leading: CircleAvatar(child: Text('${index + 1}')),
@@ -140,7 +255,20 @@ class _DayRouteMapScreenState extends State<DayRouteMapScreen> {
                           subtitle: stop.displayLocation.isEmpty
                               ? null
                               : Text(stop.displayLocation),
-                          trailing: const Icon(Icons.chevron_right),
+                          trailing:
+                              !completeRoute &&
+                                  index > 0 &&
+                                  stops.contains(stop) &&
+                                  stops.contains(widget.day.stops[index - 1])
+                              ? IconButton(
+                                  tooltip: 'Directions to ${stop.name}',
+                                  icon: const Icon(Icons.directions_outlined),
+                                  onPressed: () => _openDirections([
+                                    widget.day.stops[index - 1],
+                                    stop,
+                                  ]),
+                                )
+                              : const Icon(Icons.chevron_right),
                           onTap: () => widget.onOpen(stop),
                         ),
                     ],
@@ -150,6 +278,15 @@ class _DayRouteMapScreenState extends State<DayRouteMapScreen> {
       ),
     );
   }
+}
+
+String _formatDuration(double minutes) {
+  final total = minutes.round();
+  if (total == 0) return '<1 min';
+  if (total < 60) return '$total min';
+  final hours = total ~/ 60;
+  final remaining = total % 60;
+  return remaining == 0 ? '$hours hr' : '$hours hr $remaining min';
 }
 
 double _routeDistance(List<Attraction> stops) {
@@ -171,7 +308,11 @@ double _routeDistance(List<Attraction> stops) {
 }
 
 class _RoutePainter extends CustomPainter {
-  const _RoutePainter(this.stops);
+  const _RoutePainter(this.stops, this.dayStops, this.route);
+
+  final List<Attraction> dayStops;
+
+  final RoadRoute? route;
 
   final List<Attraction> stops;
 
@@ -188,39 +329,58 @@ class _RoutePainter extends CustomPainter {
     }
     final origin = stops.first;
     final correction = math.cos(origin.latitude * math.pi / 180);
-    final points = stops
-        .map(
-          (stop) => Offset(
-            (stop.longitude - origin.longitude) * correction,
-            origin.latitude - stop.latitude,
-          ),
-        )
-        .toList();
-    final minX = points.map((point) => point.dx).reduce(math.min);
-    final maxX = points.map((point) => point.dx).reduce(math.max);
-    final minY = points.map((point) => point.dy).reduce(math.min);
-    final maxY = points.map((point) => point.dy).reduce(math.max);
+    Offset project(double longitude, double latitude) => Offset(
+      (longitude - origin.longitude) * correction,
+      origin.latitude - latitude,
+    );
+    final points = [
+      for (final stop in stops) project(stop.longitude, stop.latitude),
+    ];
+    final road = route?.coordinates;
+    final linePoints = road == null
+        ? points
+        : [for (final point in road) project(point.longitude, point.latitude)];
+    var minX = points.first.dx;
+    var maxX = minX;
+    var minY = points.first.dy;
+    var maxY = minY;
+    for (final point in [...points, ...linePoints]) {
+      minX = math.min(minX, point.dx);
+      maxX = math.max(maxX, point.dx);
+      minY = math.min(minY, point.dy);
+      maxY = math.max(maxY, point.dy);
+    }
     final center = Offset((minX + maxX) / 2, (minY + maxY) / 2);
     final scale = math.min(
       math.max(1, size.width - 76) / math.max(maxX - minX, 0.001),
       math.max(1, size.height - 166) / math.max(maxY - minY, 0.001),
     );
-    final markers = points
-        .map((point) => size.center(Offset.zero) + (point - center) * scale)
-        .toList();
+    Offset fit(Offset point) =>
+        size.center(Offset.zero) + (point - center) * scale;
     final line = Paint()
-      ..color = const Color(0xFFF3F5F8)
+      ..color = route == null
+          ? const Color(0xFF8695A9)
+          : const Color(0xFF66DAC4)
       ..strokeCap = StrokeCap.round
-      ..strokeWidth = 4;
-    for (var i = 1; i < markers.length; i++) {
-      canvas.drawLine(markers[i - 1], markers[i], line);
+      ..strokeJoin = StrokeJoin.round
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = route == null ? 2 : 4;
+    final start = fit(linePoints.first);
+    final path = Path()..moveTo(start.dx, start.dy);
+    for (final point in linePoints.skip(1)) {
+      final pixel = fit(point);
+      path.lineTo(pixel.dx, pixel.dy);
     }
-    for (final (index, marker) in markers.indexed) {
+    if (route != null || stops.length == dayStops.length) {
+      canvas.drawPath(path, line);
+    }
+    for (final (index, point) in points.indexed) {
+      final marker = fit(point);
       canvas.drawCircle(marker, 15, Paint()..color = const Color(0xFF657388));
       canvas.drawCircle(marker, 14, Paint()..color = const Color(0xFF273140));
       final label = TextPainter(
         text: TextSpan(
-          text: '${index + 1}',
+          text: '${dayStops.indexOf(stops[index]) + 1}',
           style: const TextStyle(
             color: Color(0xFFF3F5F8),
             fontWeight: FontWeight.bold,
@@ -261,5 +421,8 @@ class _RoutePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_RoutePainter oldDelegate) => oldDelegate.stops != stops;
+  bool shouldRepaint(_RoutePainter oldDelegate) =>
+      oldDelegate.stops != stops ||
+      oldDelegate.dayStops != dayStops ||
+      oldDelegate.route != route;
 }

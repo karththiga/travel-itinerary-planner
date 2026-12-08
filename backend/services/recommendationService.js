@@ -1,11 +1,11 @@
 const attractions = require('../repositories/attractionRepository');
 
 const tags = {
-  History: ['history', 'heritage', 'archaeology'],
-  Nature: ['nature', 'forest', 'waterfall'],
+  History: ['history', 'heritage', 'archaeology', 'museum', 'fort'],
+  Nature: ['nature', 'forest', 'waterfall', 'garden', 'viewpoint', 'tea', 'farm'],
   Beach: ['beach', 'beaches', 'coast', 'coastal'],
   Wildlife: ['wildlife', 'safari', 'national park'],
-  Culture: ['culture', 'cultural', 'heritage'],
+  Culture: ['culture', 'cultural', 'heritage', 'museum', 'tea'],
   Adventure: ['adventure', 'hiking', 'trekking', 'rafting'],
   Food: ['food', 'culinary', 'dining', 'restaurant'],
   Religious: ['religious', 'religion', 'temple', 'pilgrimage'],

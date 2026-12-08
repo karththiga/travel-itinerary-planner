@@ -44,6 +44,51 @@ async function insertMissing(places) {
   }));
 }
 
+// Catalog-owned fields that are removed when the catalog no longer supplies them.
+const CATALOG_OWNED_FIELDS = ['entryFee', 'localEntryFee', 'freeAdmission', 'entryFeeNote', 'photo'];
+
+function defined(fields) {
+  return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined));
+}
+
+async function findCatalogMatch(catalogId, names) {
+  const byId = await Attraction.findOne({ catalogId }).select('+catalogId').lean().exec();
+  if (byId) return byId;
+  // Records owned by another catalog row are never matched by name.
+  return Attraction.findOne({
+    catalogId: { $exists: false },
+    $or: [{ name: { $in: names } }, { aliases: { $in: names } }],
+  })
+    .collation({ locale: 'en', strength: 2 })
+    .select('+catalogId')
+    .lean()
+    .exec();
+}
+
+function insertCatalogEntry(id, { catalogId, fill, refresh }) {
+  return Attraction.create({ _id: id, catalogId, ...defined(fill), ...defined(refresh) });
+}
+
+// Overwrites admission and hours from the catalog, and fills other fields only where empty.
+function updateCatalogEntry(existing, { catalogId, names, fill, refresh }) {
+  const $set = { catalogId, ...defined(refresh) };
+  const $unset = {};
+  for (const field of CATALOG_OWNED_FIELDS) if (refresh[field] === undefined) $unset[field] = 1;
+  for (const [field, value] of Object.entries(defined(fill))) {
+    if (field !== 'name' && field !== 'aliases' && (existing[field] == null || existing[field] === '')) $set[field] = value;
+  }
+  const aliases = names.filter((name) => name.toLowerCase() !== existing.name.toLowerCase());
+  return Attraction.updateOne(
+    { _id: existing._id },
+    {
+      $set,
+      ...(Object.keys($unset).length && { $unset }),
+      ...(aliases.length && { $addToSet: { aliases: { $each: aliases } } }),
+    },
+    { runValidators: true },
+  ).exec();
+}
+
 function listForAdmin() {
   return Attraction.find().sort({ name: 1, _id: 1 }).exec();
 }
@@ -56,4 +101,6 @@ function update(id, changes) {
   return Attraction.findByIdAndUpdate(id, changes, { returnDocument: 'after', runValidators: true }).exec();
 }
 
-module.exports = { list, listByIds, insertMissing, listForAdmin, create, update };
+module.exports = {
+  list, listByIds, insertMissing, findCatalogMatch, insertCatalogEntry, updateCatalogEntry, listForAdmin, create, update,
+};

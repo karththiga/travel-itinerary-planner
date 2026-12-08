@@ -95,6 +95,7 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
         MaterialPageRoute<void>(
           builder: (context) => ItineraryPreviewScreen(
             preferences: widget.preferences,
+            repository: widget.repository,
             stops: stops,
             onOpen: widget.onOpen,
             onSave: () => widget.onSaveTrip(widget.preferences, stops),

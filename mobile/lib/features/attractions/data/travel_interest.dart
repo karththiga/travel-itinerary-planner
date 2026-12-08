@@ -2,17 +2,28 @@ enum TravelInterest {
   history('History', 'Sigiriya Rock Fortress', 'Sigiriya', [
     'heritage',
     'archaeology',
+    'museum',
+    'fort',
   ]),
   beach('Beach', 'Mirissa Beach', 'Mirissa', ['beaches', 'coast', 'coastal']),
   nature('Nature', 'Sinharaja Forest Reserve', 'Sinharaja', [
     'forest',
     'waterfall',
+    'garden',
+    'viewpoint',
+    'tea',
+    'farm',
   ]),
   wildlife('Wildlife', 'Wilpattu National Park', 'Wilpattu', [
     'safari',
     'national park',
   ]),
-  culture('Culture', 'Anuradhapura', 'Anuradhapura', ['cultural', 'heritage']),
+  culture('Culture', 'Anuradhapura', 'Anuradhapura', [
+    'cultural',
+    'heritage',
+    'museum',
+    'tea',
+  ]),
   adventure('Adventure', 'Kitulgala', 'Kitulgala', [
     'hiking',
     'trekking',

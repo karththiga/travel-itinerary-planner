@@ -1,0 +1,18 @@
+# Serves the networks built by prepare.sh. Car: http://localhost:5000, foot: http://localhost:5001
+services:
+  osrm-car:
+    image: ${OSRM_IMAGE:-ghcr.io/project-osrm/osrm-backend:v5.27.1}
+    command: osrm-routed --algorithm mld --max-table-size 200 /data/sri-lanka-latest.osrm
+    volumes:
+      - ./data/car:/data:ro
+    ports:
+      - "5000:5000"
+    restart: unless-stopped
+  osrm-foot:
+    image: ${OSRM_IMAGE:-ghcr.io/project-osrm/osrm-backend:v5.27.1}
+    command: osrm-routed --algorithm mld --max-table-size 200 /data/sri-lanka-latest.osrm
+    volumes:
+      - ./data/foot:/data:ro
+    ports:
+      - "5001:5000"
+    restart: unless-stopped

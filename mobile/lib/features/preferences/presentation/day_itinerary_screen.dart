@@ -6,18 +6,23 @@ import '../../../core/theme/explore_lanka_theme.dart';
 import '../../attractions/data/attraction.dart';
 import '../../attractions/presentation/attraction_card.dart';
 import '../data/travel_day.dart';
+import '../data/trip_planning_repository.dart';
 import 'day_route_map_screen.dart';
 
 class DayItineraryScreen extends StatefulWidget {
   const DayItineraryScreen({
     super.key,
     required this.days,
+    required this.repository,
+    required this.transport,
     required this.tripDays,
     required this.initialDay,
     required this.onOpen,
   });
 
   final List<TravelDay> days;
+  final TripPlanningRepository repository;
+  final String transport;
   final int tripDays;
   final int initialDay;
   final ValueChanged<Attraction> onOpen;
@@ -146,6 +151,8 @@ class _DayItineraryScreenState extends State<DayItineraryScreen> {
                               builder: (context) => DayRouteMapScreen(
                                 day: day,
                                 stops: mappedStops,
+                                repository: widget.repository,
+                                transport: widget.transport,
                                 onOpen: widget.onOpen,
                               ),
                             ),

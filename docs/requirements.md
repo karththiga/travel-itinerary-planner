@@ -53,6 +53,18 @@ Acceptance checks cover profile persistence, password confirmation, legacy login
 - Cards include a visible View details button. Details label generated artwork as an illustration and show a suggested visit length and a practical visitor note for each of the nine places. Published hours and catalog data are shown where available.
 - Acceptance checks cover artwork on the card, opening details, and returning to Explore with the search intact.
 
+## UI-16 Licensed attraction photos
+
+- Catalog cards and attraction details display a destination photo when the attraction has a credited image. The photo’s info button opens the photographer credit, license, and resizing notice, with links to the source and license when available.
+- When an attraction has no photo, the app shows its existing labeled destination illustration if available, or a landscape placeholder. The placeholder also appears while a photo loads or if the request fails.
+- Acceptance checks cover a newly photographed attraction, correct attribution and source link, and the fallback for an attraction without a photo.
+- The first coverage update adds actual photos to 10 catalog attractions that previously had none. Acceptance checks cover the photo and credits for all 10 additions, preservation of prior catalog photos, and the existing fallback on entries without a photo.
+- The follow-up adds 15 verified photos to catalog entries that previously had no photo. The API serves all 163 credited catalog images, and entries without a verified photo still show an illustration or placeholder.
+
+- Explore shows credited photos for Polhena Beach and Kankesanthurai Beach. Importing Kankesanthurai Beach attaches the photo to the existing seeded attraction and preserves its searchable KKS Beach alias.
+- Polhena Reef, Mullaitivu Beach, and Okanda Beach show licensed photos of the reef access beach or the surrounding coast. A visible caption identifies what the image shows on cards and details, and the details retain the photo credits. The caption appears once the photo has loaded.
+- The Wildlife filter shows credited images for Sea Turtle Farm Galle Mahamodara, Vankalai Sanctuary, and Pottuvil Lagoon. The two lagoon photos identify the actual lagoon shown in their captions.
+
 ## UI-06 Branded account screens
 
 - Login and signup use the ExploreLanka palette, a Sigiriya banner, rounded form panels, and orange primary actions.
@@ -79,6 +91,35 @@ Acceptance checks cover profile persistence, password confirmation, legacy login
 
 - Destination and attraction cards show admission near the place name or location. Attraction details show the same admission label. A known fee includes its currency, confirmed free admission displays Free, and missing data displays Price not listed. Destination cards identify the specific landmark or visitor category for the displayed price.
 - Acceptance checks cover paid, free, and unknown admission, including legacy catalog records with a default fee of zero.
+
+## DATA-01 Local and foreign admission details
+
+- Each catalog attraction can store separate foreign and local admission fees in LKR, together with the source's fee wording, such as a price range, an estimate, or a per-boat or per-group price. Confirmed free admission is stored as free.
+- The foreign fee continues to drive budget filtering, booking prices, and the admission label, so existing behavior is unchanged. Attractions without the new details behave as before. Editing an attraction in the admin dashboard keeps its local fee and fee wording.
+- Acceptance checks cover storing both fees and the wording, rejecting negative fees, and an admin edit that leaves the new details in place.
+
+## DATA-02 Attraction catalog import
+
+- A local command loads the curated attraction catalog (`backend/data/attractions.csv`) into the database. A dry-run option reports what would be inserted, updated, or skipped without writing.
+- A row is matched to an existing attraction by its catalog ID, then by name or alias, ignoring case. Unmatched rows become new attractions with name, location, district, category, description, coordinates, visit duration, setting, popularity, admission, and opening hours.
+- Matched attractions receive the catalog's admission and opening hours. Their other details are filled only where they are empty, so manual edits are kept. The catalog's matched place name is added as an alias. Running the import again changes nothing new.
+- `Free` is stored as free admission. For other fees, the upper bound of the foreign and local price is stored. Prices that are not per person, such as per boat, and fees marked unconfirmed keep only the fee wording, so they show Price not listed.
+- Acceptance checks cover CSV quoting, every fee format in the catalog, opening hours, categories, a valid record for every catalog row, and the dry-run summary.
+- The importer rejects rows with missing, blank, nonnumeric, or out-of-range coordinates before writing any records. Explicit zero values are valid.
+- The catalog's other name for a place becomes a search alias only when the catalog marks it as an exact match. A name the catalog used only to borrow coordinates or details is not an alias. A catalog row never merges into an attraction that another catalog row already imported.
+- Older attractions that duplicate a catalog place at the same location are removed in favor of the catalog record, which keeps the older name as an alias. Older attractions that are nearby but different places, such as a town and its fort, are kept.
+
+## UI-16 Attraction photos with credits
+
+- Catalog attractions show a real photo on cards, details, recommendations, and itinerary stops. The nine regional places and other places with bundled illustrations keep their illustrations. Places without a verified photo keep the landscape placeholder.
+- Attraction details display photos without an attribution row below them. The info button on a credited photo opens a dialog with the photographer, license, resizing notice, and available source and license links. While a photo loads or if it fails, the placeholder is shown.
+- Photos are freely licensed or public-domain images from Wikimedia Commons or Flickr. Each one was reviewed to confirm it shows the named place or the nearby scene identified by its caption. Photos showing a different place, maps, paintings, unusable crops, or people as the subject are excluded.
+- Acceptance checks cover the absence of the credit row, opening and closing the credits dialog, reading a photo and its credit, ignoring photos without a credit or with an external address, the server returning photo files, and not returning files outside the images folder.
+
+## REC-03 Recommendations for museums, tea estates, gardens, and viewpoints
+
+- Museums and forts match History. Museums and tea estates match Culture. Gardens, viewpoints, tea estates, and farms match Nature. The Plan recommendations and the Explore interest filter use the same matching, so every catalog attraction can be recommended for at least one interest.
+- Acceptance checks cover a Culture request that can return a museum or tea estate, and the Explore filter showing the same places for that interest.
 
 ## UI-10 Travel preferences visual refresh
 
@@ -108,13 +149,15 @@ Acceptance checks cover profile persistence, password confirmation, legacy login
 ## UI-13 Day-by-day itinerary
 
 - My Itinerary opens from View Full Itinerary or a day in the preview. Scrollable day tabs show the selected day's themed, numbered timeline with suggested start times, attraction images where available, visit durations, admission, and a lunch break when the plan spans midday. Free days have an empty state.
-- The daily summary shows the attraction count. View Route on Map opens a zoomable schematic for the selected day's stops with valid coordinates. Tapping a timeline attraction opens its details.
+- The daily summary shows the attraction count. View Route on Map opens a zoomable preview for the selected day's stops with valid coordinates. Tapping a timeline attraction opens its details.
 - Acceptance checks cover matching the generated stop order, switching days, opening a free day, and opening the map from a day with coordinates.
 
 ## UI-14 Route map preview
 
-- View Route on Map opens a dark preview for the selected day, with numbered and labelled stops in the suggested order. The map displays direct distance for multiple mapped stops and offers pan, zoom, expand, and reset. The ordered list links to attraction details.
-- Acceptance checks cover opening the selected day's map, visible stop labels and order, expanding and restoring the map, and returning to the itinerary.
+- View Route on Map opens a dark preview of the selected day from a generated or saved trip. Numbered markers match the itinerary order. With two or more fully mapped stops, the preview requests the route for the selected transport and shows the route line, distance and estimated travel time. Public Transport labels the estimate as driving time.
+- The preview distinguishes loading, unavailable routing, and disconnected stops, with a retry for temporary failures. A direct-distance fallback is labeled as such. If coordinates are missing, the preview shows the available markers while the ordered list retains every stop and links to its details.
+- Travellers can pan, zoom, expand, reset, and open directions in Google Maps. Days with two to five fully mapped stops offer full-day directions in itinerary order. On longer or partially mapped days, directions are available for consecutive mapped pairs.
+- Acceptance checks cover road geometry and totals, preserved stop order and transport, single and missing-coordinate stops, disconnected routes, load failure and retry, external directions, and expand and reset.
 
 ## UI-15 Saved trips
 
@@ -187,6 +230,14 @@ Acceptance checks cover profile persistence, password confirmation, legacy login
 - The standalone larger-trip optimizer accepts a directional travel-time matrix in minutes, a fixed starting stop, and a configurable search time. It returns every stop exactly once, allows any final stop, and reports the total from the supplied matrix. It supports matrices larger than 12 stops.
 - The returned route is at least as good as the nearest-neighbor baseline on the same input, including when the search ends before finding a candidate. Acceptance checks cover the 55-minute example, alternate starts, invalid input, fallback, and a complete 100-stop route.
 - This milestone covers route ordering and benchmarks with supplied travel-time matrices. Fetching road times and wiring the itinerary endpoint are separate milestones.
+
+## ROUTE-03 Road travel-time matrix
+
+- The backend provides directional road travel times and distances between selected catalog attractions using OSRM with OpenStreetMap data for Sri Lanka. The request lists 1–100 different active attractions and the traveller's transport, which defaults to Car. Rows and columns follow the requested order. Times are in minutes, distances are in kilometres, and the diagonal is zero.
+- Car and Motorbike use the car road network, and Walking uses the foot network. Public Transport uses road driving times and is labeled as an estimate. Pairs with no road route, for example across water without a ferry link, are returned as empty values and listed. The response also reports how far each attraction is from the nearest road.
+- An export command writes the matrix for all active attractions, with names and coordinates, for offline route solvers such as HGS and CP-SAT. Invalid, duplicate, or archived attractions are rejected. When OSRM is not configured or unavailable, the request fails with a retry message.
+- This milestone supplies matrices only. The travel-route endpoint and the app continue to use the existing visit order until a solver is integrated.
+- Acceptance checks cover coordinate order, unit conversion, directional times, unroutable pairs, requests split to the server's table limit with the same result as a single request, each transport mapping, invalid requests, and OSRM errors and network failures. The limit applies to all unique coordinates in each request across both axes.
 
 ## REC-02 Offline recommendation model training
 

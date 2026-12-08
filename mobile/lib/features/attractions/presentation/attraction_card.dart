@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/network/api_config.dart';
 import '../../../core/theme/explore_lanka_theme.dart';
 import '../data/attraction.dart';
 import '../data/attraction_editorial.dart';
@@ -101,6 +102,7 @@ class AttractionPhoto extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final editorial = AttractionEditorial.forPlace(place);
+    final photo = place.photo;
     const unavailable = ColoredBox(
       color: Color(0xFFD8EEEA),
       child: Center(
@@ -109,14 +111,54 @@ class AttractionPhoto extends StatelessWidget {
     );
     return ClipRRect(
       borderRadius: BorderRadius.circular(15),
-      child: editorial == null
-          ? unavailable
-          : Image.asset(
+      child: photo != null
+          ? Image.network(
+              apiUri(photo.url).toString(),
+              fit: BoxFit.cover,
+              semanticLabel: photo.caption == null
+                  ? 'Photo of ${place.name}'
+                  : null,
+              frameBuilder: (context, child, frame, synchronous) {
+                if (!synchronous && frame == null) return unavailable;
+                final caption = photo.caption;
+                if (caption == null) return child;
+                return Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    child,
+                    Align(
+                      alignment: Alignment.bottomCenter,
+                      child: Container(
+                        width: double.infinity,
+                        color: Colors.black87,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        child: Text(
+                          caption,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
+              errorBuilder: (context, error, stack) => unavailable,
+            )
+          : editorial != null
+          ? Image.asset(
               'assets/images/${editorial.image}.jpg',
               fit: BoxFit.cover,
               semanticLabel: 'Illustration of ${place.name}',
               errorBuilder: (context, error, stack) => unavailable,
-            ),
+            )
+          : unavailable,
     );
   }
 }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../bookings/data/booking_repository.dart';
 import '../../bookings/presentation/booking_scope.dart';
@@ -43,6 +44,7 @@ class _AttractionDetailsScreenState extends State<AttractionDetailsScreen> {
     final bookings = BookingScope.maybeOf(context);
     final theme = Theme.of(context);
     final editorial = AttractionEditorial.forPlace(place);
+    final photo = place.photo;
     final opening = place.openingTime.trim();
     final closing = place.closingTime.trim();
     final hours = [
@@ -99,8 +101,39 @@ class _AttractionDetailsScreenState extends State<AttractionDetailsScreen> {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                SizedBox(height: 222, child: AttractionPhoto(place: place)),
-                if (editorial != null)
+                SizedBox(
+                  height: 222,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      AttractionPhoto(place: place),
+                      if (photo != null)
+                        Positioned(
+                          top: 8,
+                          right: 8,
+                          child: IconButton.filled(
+                            tooltip: 'Photo credits',
+                            icon: const Icon(Icons.info_outline),
+                            onPressed: () => showDialog<void>(
+                              context: context,
+                              builder: (context) => AlertDialog(
+                                title: const Text('Photo credits'),
+                                content: _PhotoCredit(photo: photo),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () =>
+                                        Navigator.of(context).pop(),
+                                    child: const Text('Close'),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                if (photo == null && editorial != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 5),
                     child: Text(
@@ -190,6 +223,44 @@ class _Detail extends StatelessWidget {
       leading: Icon(icon, color: Theme.of(context).colorScheme.secondary),
       title: Text(title),
       subtitle: Text(value.trim().isEmpty ? 'Not listed' : value),
+    );
+  }
+}
+
+class _PhotoCredit extends StatelessWidget {
+  const _PhotoCredit({required this.photo});
+
+  final AttractionPhotoInfo photo;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = Theme.of(context).textTheme.bodySmall;
+
+    Widget creditLink(String label, String? url) {
+      final uri = url == null ? null : Uri.tryParse(url);
+      if (uri == null || !uri.isScheme('https') || uri.host.isEmpty) {
+        return Text(label, style: style);
+      }
+      return Semantics(
+        link: true,
+        child: InkWell(
+          onTap: () => launchUrl(uri, mode: LaunchMode.externalApplication),
+          child: Text(
+            label,
+            style: style?.copyWith(decoration: TextDecoration.underline),
+          ),
+        ),
+      );
+    }
+
+    return Wrap(
+      spacing: 8,
+      runSpacing: 4,
+      children: [
+        creditLink('Photo by ${photo.author}', photo.sourceUrl),
+        creditLink(photo.license, photo.licenseUrl),
+        Text('Resized for display', style: style),
+      ],
     );
   }
 }

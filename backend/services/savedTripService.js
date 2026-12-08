@@ -30,6 +30,7 @@ function snapshot(place) {
     estimatedVisitDuration: place.estimatedVisitDuration,
     entryFee: place.entryFee,
     freeAdmission: place.freeAdmission,
+    photo: place.photo ?? undefined,
   };
 }
 
