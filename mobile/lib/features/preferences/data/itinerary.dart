@@ -92,6 +92,7 @@ class Itinerary {
     required this.version,
     required this.days,
     this.roadTimes = false,
+    this.optimized = false,
     this.lunchStart = 12 * 60 + 30,
     this.lunchEnd = 13 * 60 + 30,
   });
@@ -101,6 +102,10 @@ class Itinerary {
 
   /// Travel times come from the road network rather than a straight-line estimate.
   final bool roadTimes;
+
+  /// The server assigned stops to days with its route optimiser (ROUTE-04) rather than splitting
+  /// the route order evenly.
+  final bool optimized;
   final int lunchStart;
   final int lunchEnd;
 
@@ -111,6 +116,7 @@ class Itinerary {
     return Itinerary(
       version: json['version'] as int? ?? 1,
       roadTimes: json['travel'] == 'road',
+      optimized: json['optimizer'] == 'hgs',
       lunchStart: lunch is Map ? (lunch['start'] as num).round() : 12 * 60 + 30,
       lunchEnd: lunch is Map ? (lunch['end'] as num).round() : 13 * 60 + 30,
       days: [

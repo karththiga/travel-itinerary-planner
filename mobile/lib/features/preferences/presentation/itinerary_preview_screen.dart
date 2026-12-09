@@ -16,6 +16,8 @@ const _routeNote =
     'Suggested order based on straight-line distance. Check travel times and opening hours before leaving.';
 const _scheduleNote =
     'Times include travel between stops and a lunch break. Check opening hours before leaving.';
+const _optimizedNote =
+    'Days are planned to keep travel short and fit opening hours. Times include travel between stops and a lunch break.';
 
 class ItineraryPreviewScreen extends StatefulWidget {
   const ItineraryPreviewScreen({
@@ -272,7 +274,11 @@ class _ItineraryPreviewScreenState extends State<ItineraryPreviewScreen> {
             ],
             const SizedBox(height: 14),
             Text(
-              itinerary == null ? _routeNote : _scheduleNote,
+              switch (itinerary) {
+                null => _routeNote,
+                Itinerary(optimized: true) => _optimizedNote,
+                _ => _scheduleNote,
+              },
               textAlign: TextAlign.center,
               style: TextStyle(color: Color(0xFFCCCCCC)),
             ),

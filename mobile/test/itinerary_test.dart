@@ -29,6 +29,7 @@ void main() {
   final itinerary = Itinerary.fromJson({
     'version': 3,
     'travel': 'road',
+    'optimizer': 'hgs',
     'lunch': {'start': 760, 'end': 820},
     'days': [
       {
@@ -47,6 +48,11 @@ void main() {
   test('parses the server itinerary', () {
     expect(itinerary.version, 3);
     expect(itinerary.roadTimes, isTrue);
+    expect(itinerary.optimized, isTrue);
+    expect(
+      Itinerary.fromJson({'version': 1, 'days': <Object>[]}).optimized,
+      isFalse,
+    );
     expect(itinerary.dated, isTrue);
     expect(itinerary.lunchStart, 760);
     final visit = itinerary.days.first.activities.first;

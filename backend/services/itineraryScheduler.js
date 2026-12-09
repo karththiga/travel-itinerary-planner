@@ -97,10 +97,14 @@ function splitDays(ids, tripDays) {
     : []));
 }
 
-function build({ ids, places, travel, tripDays, startDate = null, transport = 'Car', source = 'estimate' }) {
+// dayIds, when given, is the optimiser's assignment (ROUTE-04): one ordered list of ids per trip day.
+function build({
+  ids, places, travel, tripDays, startDate = null, transport = 'Car', source = 'estimate',
+  dayIds = null, optimizer = 'sequential',
+}) {
   const lookup = travelLookup(travel);
   let counter = 0;
-  const days = splitDays(ids, tripDays).map((dayIds, index) => ({
+  const days = (dayIds ?? splitDays(ids, tripDays)).map((dayIds, index) => ({
     day: index + 1,
     date: startDate ? addDays(startDate, index) : null,
     activities: scheduleDay(dayIds.map((attractionId) => ({
@@ -110,6 +114,7 @@ function build({ ids, places, travel, tripDays, startDate = null, transport = 'C
   return {
     version: 1,
     travel: source,
+    optimizer,
     transport,
     startDate,
     dayStart: DAY_START,

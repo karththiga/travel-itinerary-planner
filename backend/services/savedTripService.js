@@ -35,7 +35,7 @@ function snapshot(place) {
   };
 }
 
-async function save(token, body) {
+async function save(token, body, itineraryOptions = {}) {
   const user = await auth.profile(token);
   const input = body?.preferences;
   const parsed = readPreferences(input);
@@ -66,7 +66,8 @@ async function save(token, body) {
 
   const ordered = ids.map((key) => places.get(key));
   // The server-side plan (ADAPT-01) is saved with the trip so it can be followed and repaired.
-  const itinerary = await itineraries.forPlaces(ordered, preferences);
+  // It is optimised as in the preview (ROUTE-04); HGS is deterministic, so the plans match.
+  const itinerary = await itineraries.forPlaces(ordered, preferences, { optimize: true, ...itineraryOptions });
   const trip = { id, preferences, stops: ordered.map(snapshot), itinerary };
   if (await users.insertTrip(user.id, trip, tripLimit)) return trip;
   const concurrent = await users.findTrip(user.id, id);

@@ -18,11 +18,12 @@ from . import state
 from .kg import api as kg_api
 from .recommend import api as recommend_api
 from .repair import api as repair_api
+from .route import api as route_api
 
 VERSION = "0.1.0"
 
 # Components register here as each research-gap milestone lands
-# (kg, relevance, ranking, diversity, context, repair).
+# (kg, relevance, ranking, diversity, context, repair, route).
 COMPONENTS: dict[str, bool | str] = {}
 
 
@@ -46,6 +47,7 @@ app = FastAPI(title="ExploreLanka intelligence service", version=VERSION, lifesp
 app.include_router(kg_api.router)
 app.include_router(recommend_api.router)
 app.include_router(repair_api.router)
+app.include_router(route_api.router)
 
 
 @app.get("/health")
@@ -53,4 +55,5 @@ def health() -> dict:
     COMPONENTS["kg"] = kg_api._state["graph"] is not None
     COMPONENTS["relevance"] = state.relevance_model().source
     COMPONENTS["repair"] = "cp-sat"
+    COMPONENTS["route"] = "hgs"
     return {"status": "ok", "version": VERSION, "components": COMPONENTS}

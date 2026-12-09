@@ -1,5 +1,42 @@
 # Technical decisions
 
+## 2026-12-09 · Multi-day itinerary planning with Hybrid Genetic Search (PyVRP) · ROUTE-04, ADAPT-01, ROUTE-03, UI-12, INFRA-01
+
+- **Why HGS.** The ADAPT-01 itinerary split a straight-line nearest-neighbour order evenly over the days, so day boundaries ignored road times, visit lengths, and opening hours. Assigning stops to days and ordering them is a vehicle routing problem with time windows. Hybrid Genetic Search (Vidal et al.) is a state-of-the-art metaheuristic for it, and PyVRP 0.14.1 is a maintained, open-source implementation with prebuilt wheels (including Apple Silicon) and a Python API that fits the intelligence service.
+- **Model** (`intelligence/route/hgs_planner.py`, all values integer minutes):
+  - One vehicle type with one vehicle per trip day (at most one per stop). Each route may run 08:30–18:30 and its `shift_duration` is 540 minutes, which is the day minus the 60-minute lunch. Lunch is reserved as time, not at a fixed clock position.
+  - Each attraction is a required client. The service duration is `visitMinutes`. The time window is opening to closing time minus the visit, so the latest start still finishes before closing. If the visit is longer than the opening hours, the latest start is the opening time.
+  - Arc distance and duration are the travel matrix Express sends (OSRM or haversine × 1.35). Unreachable (`null`) pairs cost 10,000 minutes, so they are used only when unavoidable. The objective is total travel minutes.
+  - The hotel is unknown, so every route starts and ends at a dummy depot with zero travel to and from each stop (open routes). The overnight move is therefore not part of the HGS objective. After solving, non-empty days are permuted to minimise the sum of moves from one day's last stop to the next day's first stop: exactly for up to 8 days, otherwise by the best greedy chain from each starting day. Empty days go last.
+  - With required clients, an overfull trip is infeasible. PyVRP then returns the solution with the least penalised time warp, which is kept. The response reports `feasible` and `overrunMinutes`, and the Node scheduler marks the late visits. This preserves the ADAPT-01 rule that chosen stops are never removed silently. Prize-collecting (optional stops) is a possible later alternative.
+  - Spare days: with zero-cost depot legs, spreading stops over more days never adds travel, so stops are spread over the first days. This matches the earlier even split for short lists.
+- **Determinism.** Saving a trip re-plans it on the server, so the plan must match the preview. The search uses seed 1 and stops after 2,000 iterations without improvement. `MaxRuntime` (default 2 s, at most 30 s) is only a safety cap. For 12 stops the search ends after about 0.1 s, well before the cap.
+- **Express integration** (`services/itineraryService.js`):
+  - `forPlaces(places, preferences, { optimize })` calls `POST /route/plan` when `optimize` is true and the intelligence client is configured, with a 5 s timeout. `plan()` (POST `/api/itineraries`) and `savedTripService.save` pass `optimize: true`. Trips saved before ROUTE-04 are scheduled without it on first use (`activeTripService.loadTrip`), so their order is kept.
+  - The answer is used only if it has exactly `tripDays` day lists that contain every requested stop exactly once. Otherwise, and on `IntelligenceUnavailableError`, the even split is used. Other errors propagate as before (503).
+  - `itineraryScheduler.build` accepts `dayIds` and records `optimizer: 'hgs' | 'sequential'` on the itinerary. Visit times, lunch, travel minutes, and `late` flags still come from the scheduler, so stored plans, repair, and the app see the same shape plus one field.
+  - `/travel-route` is unchanged and still returns the straight-line order. With HGS, the day plan comes from the itinerary rather than that order.
+- **Results** (live, OSRM car times, 12 real attractions across Galle, Mirissa, Ella, Kandy, and the Cultural Triangle):
+
+  | Trip | Method | Travel within days | Late visits |
+  | --- | --- | --- | --- |
+  | 5 days | Nearest neighbour + even split | 314 min | 0 |
+  | 5 days | HGS | 121 min | 0 |
+  | 3 days (overfull) | Nearest neighbour + even split | 545 min | 3 |
+  | 3 days (overfull) | HGS | 415 min | 2 |
+
+  On 5 days, HGS kept each region to its own day and removed a 171-minute Ella → Kandy leg within one day. Solve time with random 90-minute visits from the 353-attraction OSRM matrix: about 0.1 s for 12 stops, 0.7 s for 50 stops over 10 days, and 0.8 s for 100 stops over 20 days (median of 5). These are a sanity check; the HGS against OR-Tools GLS benchmark is a separate milestone.
+- **Trade-offs.** Lunch is approximated as a reduced shift rather than a fixed break, so the scheduler can still push a visit past lunch and mark it late. Overnight moves are optimised only through day ordering. Overfull trips keep every stop, so one day can end very late; the overrun is reported for a later choice between prize-collecting and warning the traveller.
+- **API and configuration changes:**
+  - Intelligence service: `POST /route/plan` with `{ tripDays, stops: [{ attractionId, duration, open, close }], travel: { ids, minutes }, dayStart?, dayEnd?, lunchMinutes?, timeLimitSeconds? }` returns `{ solver: "hgs", feasible, travelMinutes, overrunMinutes, dayMoveMinutes, seconds, iterations, days: [[attractionId]] }`. Duplicate stops, `dayEnd` not after `dayStart`, and travel that does not cover every stop return 422. `/health` lists `route: "hgs"`.
+  - Itineraries gain `optimizer`. POST `/api/itineraries` input is unchanged.
+  - `pyvrp==0.14.1` is added to `requirements-intelligence.txt`.
+- **Flutter.** `Itinerary.optimized` is parsed from `optimizer == "hgs"`. The preview shows a note that days are planned to keep travel short and fit opening hours.
+- **Tests.**
+  - Python: `intelligence/tests/test_route_hgs.py`.
+  - Node: `test/itineraryOptimization.test.js`.
+  - Flutter: `test/itinerary_test.dart`.
+
 ## 2026-12-09 · OSRM car server host port · ROUTE-03, INFRA-01
 
 - The local car OSRM server now publishes on host port 5002 instead of 5000, so `OSRM_URL` is `http://localhost:5002`. The foot server stays on 5001. Inside the containers both servers still listen on 5000.

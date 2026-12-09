@@ -146,6 +146,7 @@ Acceptance checks cover profile persistence, password confirmation, legacy login
 - The travel plan groups the server-ordered attractions into days, marks days without suggested stops as free, and opens either an individual day's stops or the full itinerary. Each stop links to attraction details.
 - Acceptance checks cover actual preference and attraction values, free days when stops are fewer than days, day and full itinerary navigation, and Back returning to the shortlist.
 - Follow-up (ADAPT-01): with a server itinerary, the plan lists every trip day, and empty days appear as free days in their place. Without one, the earlier split applies.
+- Follow-up (ROUTE-04): when the server optimized the days, the preview notes that days are planned to keep travel short and fit opening hours.
 
 ## UI-13 Day-by-day itinerary
 
@@ -339,7 +340,7 @@ Acceptance checks cover profile persistence, password confirmation, legacy login
 
 ## ADAPT-01 Server-side itinerary, active trips, and minimum-perturbation repair
 
-- **Server-side itinerary.** After a travel route is created, the server plans each day: the ordered stops are split over the trip days as before.
+- **Server-side itinerary.** After a travel route is created, the server plans each day: the ordered stops are split over the trip days as before. Follow-up (ROUTE-04): new itineraries assign stops to days with Hybrid Genetic Search, and the even split remains the fallback.
   - Each visit gets a start and end time from 08:30, after the previous visit plus travel, no earlier than opening time, and outside a free lunch hour (12:30–13:30).
   - A visit that would run past closing time or 18:30 is kept but marked as possibly running late.
   - Travel uses road times when OSRM is available and a labelled straight-line estimate otherwise.
@@ -369,3 +370,20 @@ Acceptance checks cover profile persistence, password confirmation, legacy login
   - Merging: completed visits keep their recorded times, and changes are described.
   - Flows: a check with CP-SAT, the greedy fallback, accepting, a stale proposal, a quiet check clearing an old proposal, statuses with version conflicts, trips without a date or plan, and simulation switched off.
   - App: parsing; following, repairing, and checking off a visit in the app flow.
+
+## ROUTE-04 Multi-day itinerary optimization with Hybrid Genetic Search
+
+- **What changes.** A new itinerary no longer splits the route order evenly over the trip days. The server decides which day each chosen attraction is visited and the order within each day, using road travel times (ROUTE-03, or the labelled estimate), each attraction's visit duration and opening hours, and a day from 08:30 to 18:30 with the lunch hour kept free.
+  - The goal is the least travel within days. Nearby attractions share a day, and visits fit opening hours where possible.
+  - Every chosen attraction stays in the plan. When the days cannot hold them all, the plan with the least overrun is kept and visits that run past closing time or 18:30 are marked as possibly running late, as in ADAPT-01.
+  - Days are ordered so that the move from one day's last stop to the next day's first stop is short. When there are more days than needed, the stops are spread over the first days and the remaining days are free.
+  - The same attractions and preferences always give the same plan, so a saved trip matches the preview the traveller saw.
+- **Where it applies.** New itineraries from Create My Travel Route and newly saved trips. Trips saved earlier keep their stop order. Visit times, lunch, late marking, following a trip, and repair work as in ADAPT-01.
+- **Fallback.** The intelligence service solves the plan with Hybrid Genetic Search (PyVRP). Without the service, or when its answer does not plan every stop exactly once, the earlier even split is used. The itinerary records which method produced it.
+- **App.** The itinerary preview says when days were planned to keep travel short and fit opening hours. Otherwise the earlier notes apply.
+- **Acceptance checks:**
+  - Optimizer: each day kept to one area, opening hours ordering a day, an overfull trip keeping every stop and reporting the overrun, spare days left free at the end, days ordered to shorten overnight moves, unreachable pairs avoided, and repeatable plans for the same input.
+  - Endpoint: a valid plan, and rejection of duplicate stops and travel times that do not cover every stop.
+  - Express: the HGS assignment and order are used and timed by the scheduler; the request carries visit minutes, opening hours, the travel matrix, and the lunch length; an unavailable service and each kind of invalid answer fall back to the even split; unexpected errors are not hidden; trips saved earlier are not re-optimized.
+  - App: the itinerary records whether it was optimized.
+- This milestone covers planning chosen stops. Comparing HGS with an OR-Tools Guided Local Search baseline is a separate milestone.

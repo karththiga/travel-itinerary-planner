@@ -36,6 +36,7 @@ cd backend && .venv-intelligence/bin/python -m pytest intelligence/tests
 | `POST /recommend/rank` | The single recommendation call from Express: relevance (REC-04), plus, when `limit` is sent, an exposure-fair Plackett-Luce policy (REC-05) and a MAP-Elites shortlist (REC-06). A context stage (CTX-01) runs after relevance |
 | `POST /recommend/reload` | Load a newly trained relevance model |
 | `POST /repair/plan` | Minimum-perturbation repair of an active trip with CP-SAT (ADAPT-01) |
+| `POST /route/plan` | Multi-day itinerary planning with Hybrid Genetic Search (PyVRP): assigns stops to days and orders them (ROUTE-04) |
 
 ## Relevance model (REC-04)
 

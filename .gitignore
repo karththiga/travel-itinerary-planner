@@ -17,3 +17,6 @@ __pycache__/
 # Derived from Reviews.csv (third-party review content, licence unconfirmed): DATA-06
 backend/data/labelled/reviews_relevance.csv
 backend/data/labelled/review_texts.json
+
+# Road travel-time matrices exported from local OSRM (npm run travel-times:export): ROUTE-03
+backend/data/travel-times/
