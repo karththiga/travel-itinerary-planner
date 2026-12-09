@@ -1,5 +1,220 @@
 # Technical decisions
 
+## 2026-12-09 · OSRM car server host port · ROUTE-03, INFRA-01
+
+- The local car OSRM server now publishes on host port 5002 instead of 5000, so `OSRM_URL` is `http://localhost:5002`. The foot server stays on 5001. Inside the containers both servers still listen on 5000.
+- Rationale: on macOS 12 and later, the AirPlay Receiver (ControlCenter) listens on port 5000, so `docker compose up` failed with "address already in use" for the car server on development Macs. Moving the host port works without changing system settings.
+- `backend/osrm/docker-compose.yml` reads the optional `OSRM_CAR_PORT` (default 5002) and `OSRM_FOOT_PORT` (default 5001). If either is changed, `OSRM_URL` and `OSRM_FOOT_URL` in `backend/.env` must match. The backend code, API, and other configuration keys are unchanged. This updates the port choice recorded in the 2026-12-03 ROUTE-03 entry.
+
+## 2026-12-08 · Server-side itinerary and CP-SAT minimum-perturbation repair · ADAPT-01, UI-12, UI-13, UI-15, ROUTE-03, CTX-01, INFRA-01
+
+- **Server-side itinerary.** `services/itineraryScheduler.js` is pure and `services/itineraryService.js` loads the data.
+  - The ordered stops from `/travel-route` keep the earlier even day split, so the plan's days match what travellers already saw.
+  - Visits are timed in sequence: 08:30 start, travel, opening hours, and a 12:30–13:30 lunch window that visits never overlap.
+  - Visits that overrun closing time or 18:30 are kept and flagged `late`, not removed. Removing them silently would change the traveller's chosen stops.
+  - Travel uses the OSRM matrix (ROUTE-03) when `OSRM_URL` (or `OSRM_FOOT_URL` for Walking) is set. Otherwise it uses haversine × 1.35 at 40 km/h by car or motorbike, 25 km/h by public transport, and 4.5 km/h walking. The car estimate matches the knowledge graph's. `itinerary.travel` names the source.
+  - Times are integer minutes after midnight in Sri Lanka time, so the app, the solver, and stored plans share one unit.
+- **Storage.** `User.savedTrips[]` gains `itinerary` and `proposal`, both Mixed.
+  - The itinerary holds `{ version, travel, transport, startDate, dayStart, dayEnd, lunch, days: [{ day, date, activities: [{ id, attractionId, start, end, travelMinutes, status, late?, replacement? }] }] }`.
+  - Activity ids (`act-n`) are stable across repairs, so statuses survive.
+  - Every change increments `version`. `userRepository.updateTrip` writes only if the stored version still matches, or if no itinerary exists for older trips. Concurrent devices get 409 `TRIP_CONFLICT` and never overwrite each other.
+  - Older trips are scheduled from their stop snapshots the first time they are changed.
+- **Disruptions.** `services/disruptionService.js` is pure. It checks planned visits from today onwards (Sri Lanka time) for three cases:
+  - rain at or above the CTX-01 `rules.json` threshold on outdoor visits, so Node and Python share one threshold;
+  - archived attractions, or opening hours that no longer cover the visit;
+  - visits today whose start time has passed.
+
+  Forecasts come from the CTX-01 weather service, which covers 16 days. Later dates are not rain-checked.
+- **Repair model.** `intelligence/repair/cpsat_repair.py`, OR-Tools CP-SAT 9.15, at `POST /repair/plan`.
+  - **Scope:** only days from today onwards are sent. Completed and in-progress visits are fixed; in-progress visits are extended to now. Skipped visits are left out and kept on merge.
+  - **Variables:** presence of each visit or candidate on each allowed day, start minutes, and drop flags.
+  - **Routing:** one `AddCircuit` per day through a depot node. Arc i→j enforces `start_j ≥ end_i + travel(i, j)`. Unreachable (`null`) pairs get no arc. Fixed visits come first, in their recorded order.
+  - **Time windows:** an optional interval per (visit, day) in a `NoOverlap` with the fixed lunch interval. Opening hours and the day window apply when the visit is present.
+  - **Disruptions:** rained-out or closed visits get those days as forbidden.
+  - **Replacements:** a candidate may be used only on days that hold a disrupted visit. The number of replacements is at most the number of drops, and their fees × group size must fit the budget left after unaffected visits.
+  - **Objective** (integer weights):
+
+    | Change | Cost |
+    | --- | --- |
+    | Drop a visit | 2000 |
+    | Move a visit to another day | 300 |
+    | Shift a start time | 1 per minute |
+    | Touch any visit the disruption did not affect | 50 |
+    | Travel | 1 per minute |
+    | Each replacement (reward) | −(1000 + 500 × relevance) |
+
+    So the solver prefers retiming, then moving, then replacing (net 1000 − 500 × relevance), then dropping. The touch cost breaks ties in favour of leaving unaffected visits exactly as planned; without it, equal-cost plans shifted unaffected visits.
+  - **Trade-off:** a shift of more than 300 minutes costs more than a day move, so an afternoon visit pushed to the evening moves to the next day at its planned time instead.
+  - **Solver settings:** the current plan is the solver hint, with 8 workers, a fixed seed, and a 2 s limit. Express waits up to 8 s.
+- **Solver results.** These are synthetic stress tests with 12 visits over 7 days, two rainy days, and 15 candidates; they are not traveller data.
+  - The first model left half of the 2 s solutions well above the 10 s optimum (for example 2232 against 997).
+  - Restricting replacements to disrupted days and hinting the current plan fixed this. All 8 matched the 10 s optimum. Over 20 instances, 19 were proven optimal: median 0.40 s, 90th percentile 0.72 s, one reached the limit. Two-day repairs solve optimally in about 0.12 s.
+  - A live check on four real Galle attractions with simulated rain was solved optimally in 167 ms end to end. The plan dropped a long beach visit, moved Galle Fort to day 2 at the same time, and added a nearby museum.
+- **Greedy fallback.** `itineraryScheduler.greedyRepair` runs when the intelligence service is unreachable or CP-SAT returns no plan.
+  1. A day running behind is re-timed from now, and visits that no longer fit are taken out.
+  2. Each displaced visit goes to the end of the first other day where it fits. Otherwise the most relevant fitting candidate replaces it, and otherwise it is dropped.
+
+  It returns the CP-SAT response shape, and the app labels it "Quick fix". It does not optimize globally and never moves unaffected visits to make room.
+- **Candidates.** Active attractions in the districts of the days being repaired, not already in the trip, matching at least one trip interest (REC-01 tags), and affordable for the group. Relevance is the share of trip interests matched. The top 15 are kept, with ties going to the more popular. Rain forbids outdoor candidates on rainy days, as for the trip's own visits.
+- **API changes** (all under `/api`):
+  - `POST /itineraries` with `{ preferences, attractionIds }` returns `{ itinerary }`. It returns 400 for invalid input or more than 30 days.
+  - `PATCH /auth/me/trips/:id` with `{ startDate }` returns `{ trip }`.
+  - `PATCH /auth/me/trips/:id/activities/:activityId` with `{ status: planned | in-progress | completed | skipped }` returns `{ trip }`.
+  - `POST /auth/me/trips/:id/check` with `{ simulate? }` returns `{ trip, disruptions, proposal | null }`.
+  - `POST /auth/me/trips/:id/proposals/:proposalId/accept` returns `{ trip }`.
+  - New error codes: `TRIP_NOT_FOUND` (404) and `TRIP_CONFLICT` (409).
+  - Saving a trip now stores its itinerary.
+  - Intelligence service: `POST /repair/plan`, and `/health` lists `repair: "cp-sat"`.
+  - `ortools==9.15.6755` is added to `requirements-intelligence.txt`.
+- **Configuration.** `TRIP_SIMULATION=1` lets `check` accept `simulate: { rain: [dates], closed: [attractionIds], now: ISO time }` for demonstrations and evaluation. Without it, simulation requests are refused with 400. Leave it unset in production.
+- **Flutter.**
+  - Models are in `data/itinerary.dart`.
+  - The app requests `/itineraries` after `/travel-route` (best effort) and keeps the old split when it fails. `TravelDay.fromItinerary` and `TravelDay.split` replace the inline split.
+  - The preview lists every day and shows free days in their place, since a repair can empty a middle day.
+  - Saved trips show Start this trip or Follow this trip, asking for a date first if needed.
+  - The day screen shows server times, travel minutes, late and replacement labels, a status menu, and Check for changes. `PlanChangeSheet` shows the disruptions and changes; Apply calls accept. The progress bar runs only during requests, not while the sheet is open.
+- **Tests.**
+  - Python: `intelligence/tests/test_repair.py`.
+  - Node: `test/activeTrip.test.js`.
+  - Flutter: `test/itinerary_test.dart`, and the saved-trip follow, repair, and status flow in `widget_test.dart`.
+
+## 2026-12-08 · Contextual suitability: rules, Open-Meteo weather, and conformal sets · CTX-01, REC-04, REC-05, REC-06, DATA-03, INFRA-01
+
+- **Stage order.** Inside `/recommend/rank`, relevance (REC-04) → context (`intelligence/context/stage.py`) → REC-05 exposure → REC-06 shortlist. The context stage comes before exposure, so fairness and diversity work on context-adjusted scores. Excluded attractions stay in `items` with `context.excluded: true`, so Express can still check that every candidate was answered. They are removed before the exposure stage, and Express drops them, rejects a selection that contains one, and sizes the shortlist from the remaining count.
+- **Rules.** `context/rules.json` holds the thresholds, and `context/rules.py` applies them. The service re-reads the file on each request, so a change takes effect without a restart. The rules are additive score adjustments clamped to [0, 1], plus one hard exclusion. Adjustments are kept small next to relevance differences (0.04–0.15), so context re-orders similar attractions rather than overriding relevance. Season rules skip `bestMonths` marked as samples in `sampleFields`, so placeholder data never produces a reason. Indoor alternatives come from the DATA-03 knowledge graph (`NEAR` edges to `Indoor` attractions). This is the first live use of the KG context code.
+- **Weather.** Open-Meteo was chosen because it needs no key, is free for non-commercial use, covers Sri Lanka, and accepts several locations in one request.
+  - `services/openMeteoClient.js` makes one `/v1/forecast` request with comma-separated coordinates for daily `precipitation_probability_max`, `precipitation_sum`, and `temperature_2m_max` in the `Asia/Colombo` timezone. It has a 4 s timeout, and every failure is a `WeatherUnavailableError`.
+  - `services/weatherService.js` uses the mean coordinates of each district's candidate attractions, limits the dates to today (Sri Lanka time) through 16 days ahead, and caches results in memory for one hour, keyed by window and districts. It returns `null` on failure, so planning continues with seasonal rules.
+  - Forecasts use district centres rather than each attraction, which keeps one request per plan. They are coarse for large districts.
+  - The CC BY 4.0 attribution is shown in the app wherever forecasts appear. The request sends only coordinates and dates, with no user data.
+- **Conformal prediction.** `context/conformal.py` uses Mondrian (class-conditional) split conformal on the calibration split that `relevance/train.py` already saves.
+  - Nonconformity is 1 − p(class), and each class's threshold is the ⌈(n+1)(1−α)⌉-th smallest score. With too few points, the class is always kept.
+  - α = 0.1, from `rules.json`.
+  - Sets apply only when the live scorer is TabPFN. SBERT cosine scores are not probabilities, so sets built on them would carry no guarantee.
+  - The predictor is cached per model version and cleared on reload.
+  - Widening the set for rain is a documented heuristic outside the coverage guarantee.
+- **Conformal evaluation.** The set-aside review-label model (DATA-06) was evaluated with `npm run conformal:evaluate`: calibration predictions were split by traveller into halves, 50 times.
+
+  | α | Coverage (does not suit) | Coverage (suits) | Mean set size | Confident | Uncertain | Unlikely |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | 0.1 | 0.906 | 0.905 | 1.69 | 13% | 69% | 18% |
+  | 0.2 | 0.809 | 0.803 | — | — | — | — |
+
+  Coverage matches the target for both classes, so the guarantee holds on this data. The proxy-label model is weak (AUC 0.63), so most sets contain both outcomes. The badge is honest about that, but it will mark most suggestions until better labels (the D4 survey or app feedback) sharpen the model. No TabPFN model is deployed at present, so live responses report `context.conformal: null`.
+- **Group size.** `readPreferences` accepts an optional integer `groupSize` (1–50) and an optional `startDate` (`YYYY-MM-DD`, a real date from yesterday to 366 days ahead in Sri Lanka time, allowing for time zones). Without a size, `DEFAULT_GROUP_SIZE` follows the group type, as REC-06 assumed. Node eligibility now checks `entryFee × size` against the budget. MAP-Elites and the feasibility filter take the explicit size when one is sent (`map_elites.group_size`). Saved trips and feedback store both fields when present.
+- **API changes.**
+  - `POST /api/recommendations` accepts `startDate` and `groupSize`. Each recommendation may include `context: { reasons, uncertain, weather }`, and the response may include `context: { weather: forecast|seasonal|none, knowledgeGraph, conformal, excluded }`.
+  - `/recommend/rank` accepts `preferences.startDate` and `preferences.groupSize`, and `weather: { [district]: [{ date, precipitationProbability, precipitationMm, temperatureMax }] }`. It returns `items[].context` (`excluded`, `reasons`, `rules`, `weather`, `uncertain`, `predictionSet`), `stages.context: "rules"`, and the `context` summary.
+  - No new environment variables. The Open-Meteo base URL is a client option for tests.
+- **Flutter.** `TripPreferences` gains `startDate`, `groupSize`, `toJson`, and `fromJson`, so recommend, feedback, and saved trips serialize them the same way. The preference screen adds an optional date picker and a traveller stepper. `Recommendation.context` is parsed into `RecommendationContext` and `TripWeather`. Booking still asks for its own start date and party size. Pre-filling them from the plan is a possible follow-up.
+- **Tests.** Node: `test/contextSuitability.test.js`. Python: `intelligence/tests/test_context.py`, plus a group-size test in `test_diversity.py`. Flutter: the model tests in `recommendation_feedback_test.dart` and the planning flow in `widget_test.dart`.
+
+## 2026-12-08 · Reconciling exposure fairness with MAP-Elites: two options compared · REC-06, REC-05
+
+- Follow-up to the MAP-Elites entry below. REC-05 fairness exists across a distribution of lists, while MAP-Elites optimizes a single near-best set, which removes most of the randomness. Its time penalty (0.5) also outweighs its exposure reward (0.2) when a lesser-known attraction is remote. Two reconciliations were implemented and evaluated against the existing methods:
+  - **Option 1, feasibility filter (`feasible`):** draw 32 REC-05 samples (16 in the evaluation) and show the first that fits the trip's hours and budget, or the one with the least overrun. The REC-05 distribution is kept, conditioned on feasibility.
+  - **Option 2, fair MAP-Elites (`fair-map-elites`):** the archive gains a third descriptor, the set's lesser-known share in 5 bins (6 × 6 × 5 = 180 cells). Before quality is considered, selection is limited to the elites closest to the merit-proportional band. The set ratio is (share ÷ T) ÷ ((1 − share) ÷ (1 − T)), where T is the lesser-known share of all candidate relevance, and the band is 1.0–1.5 as in REC-05. Near-best quality and the category-diversity draw then apply as before.
+- Evaluation: 108 profiles; 20 draws for Plackett-Luce and option 1, 5 for the MAP-Elites variants. Plackett-Luce within-band was 81% in the earlier run and 73% here, which shows the Monte Carlo variance between runs.
+
+  | Metric | MMR | Plackett-Luce | MAP-Elites | Option 1: feasible PL | Option 2: fair MAP-Elites |
+  | --- | --- | --- | --- | --- | --- |
+  | Mean nDCG@k | 0.968 | 0.939 | 0.955 | 0.937 | 0.951 |
+  | Intra-list diversity | 0.856 | 0.854 | 0.804 | 0.854 | 0.799 |
+  | Lists exceeding trip time | 44% | 44% | 17% | 31% | 20% |
+  | Profiles within exposure band | 11% | 73% | 17% | 60% | 40% |
+  | Profiles under-exposing lesser-known | 63% | 12% | 52% | 18% | 38% |
+  | Catalog coverage | 29% | 70% | 45% | 73% | 51% |
+  | Lesser-known coverage | 23% | 75% | 44% | 78% | 54% |
+  | Exposure Gini | 0.88 | 0.82 | 0.85 | 0.81 | 0.84 |
+
+- Findings: neither option dominates, and both are Pareto points between Plackett-Luce, which is fairest, and MAP-Elites, which is most feasible.
+  - **Option 1** keeps nearly all of Plackett-Luce's fairness, diversity, and coverage, but cuts infeasible lists only from 44% to 31%. For many profiles, no sample fits, particularly multi-day lists of up to 12 scattered places.
+  - **Option 2** keeps most of MAP-Elites' feasibility (20% against 17%) and its nDCG, and more than doubles its within-band share (17% to 40%) while reducing under-exposure (52% to 38%). It remains below Plackett-Luce on fairness and has the lowest intra-list diversity, because compact sets span fewer districts.
+  - Travel estimates for lesser-known attractions use sampled district-level coordinates until the DATA-05 review is imported, so feasibility figures should be re-measured afterwards.
+- Configuration: the user chose `fair-map-elites` as the default after this comparison. `INTELLIGENCE_DIVERSITY` takes `fair-map-elites` (default), `map-elites`, `feasible`, or `off` (or `0`), and Express sends it as the rank request's `diversity`. The `/recommend/rank` `diversity` field accepts those modes, with `true` meaning the default and `false` meaning off. The response's `stages.diversity` and `diversity.mode` name the mode. MAP-Elites variants report `lesserKnownShare` and `fitsTrip` for the chosen set. Feasible mode reports `feasibleSamples` and `samples`.
+
+## 2026-12-08 · MAP-Elites shortlist selection · REC-06, REC-05, REC-01, INFRA-01
+
+- Pipeline inside the single `/recommend/rank` call: relevance (REC-04), then the exposure-fair policy (REC-05) and 32 policy samples, then MAP-Elites (`intelligence/diversity/map_elites.py`), then the REC-05 policy orders the chosen set. Using the policy's samples as seeds and its expected exposure as a quality term keeps the fairness stage in the set choice. If MAP-Elites returns nothing, the REC-05 sample is used, and `diversity: false` in the request (sent when `INTELLIGENCE_DIVERSITY=0`) skips it. MAP-Elites shortlists are sets of k from a pool of the 40 attractions with the highest expected exposure, plus every seeded attraction. Variation replaces one member (70%) or two. The run uses 1,500 iterations from uniformly chosen archive parents.
+- Descriptors: category diversity = 1 − mean pairwise category Jaccard, and spread = mean pairwise haversine km ÷ 150, each split into 6 bins. Districts were considered for spread, but kilometres reflect travel better.
+- Quality = mean relevance + 0.2 × captured share of the top-k expected exposure + 0.15 × interest coverage − 0.5 × (hours over 8 × trip days) ÷ available hours − 0.5 × (admission × group size − budget) ÷ budget. Travel hours come from a nearest-neighbour tour at straight-line km × 1.35 ÷ 40 km/h, the knowledge graph estimate. Express now also sends `latitude` and `longitude` per candidate.
+- Selection: among elites within `QUALITY_SLACK` = 0.05 of the best, draw with probability ∝ exp(category diversity ÷ 0.05). On regeneration, sets containing only previous attractions are excluded. Offline tuning compared four variants:
+  - slack 0.03 with linear diversity weights: intra-list diversity (ILD) 0.740, nDCG 0.964;
+  - slack 0.05 with the softmax (chosen): ILD 0.807, nDCG 0.955;
+  - slack 0.08: ILD 0.817, nDCG 0.949;
+  - a stronger exposure weight, or a quality term for matching the lesser-known share of relevance: no fairness gain, and fewer profiles within the band.
+- API additions: request `diversity` (default true), candidate `latitude` and `longitude`, and `stages.diversity: "map-elites"`. A response `diversity` holds `{ cellsFilled, gridCells, bestQuality, alternatives, chosen: { quality, categoryDiversity, spread, cell } }`. `/api/recommendations` returns `ranking.order: "map-elites"` and `ranking.diversity`. Latency on the live catalog was 120–310 ms per request including SBERT, within the 3 s ranking timeout.
+- Offline evaluation (`npm run ranking:evaluate`, 108 profiles, 20 Plackett-Luce draws and 5 MAP-Elites draws per profile):
+
+  | Metric | REC-01 MMR | REC-05 Plackett-Luce | REC-06 MAP-Elites + PL |
+  | --- | --- | --- | --- |
+  | Mean nDCG@k | 0.968 | 0.942 | 0.955 |
+  | Intra-list diversity | 0.856 | 0.852 | 0.807 |
+  | Distinct categories per list | 8.2 | 7.9 | 7.6 |
+  | Distinct districts per list | 5.0 | 4.9 | 4.3 |
+  | Lists exceeding trip time | 44% | 44% | 18% |
+  | Profiles within the exposure band | 11% | 81% | 24% |
+  | Profiles under-exposing lesser-known | 63% | 6% | 48% |
+  | Catalog coverage | 29% | 67% | 43% |
+  | Lesser-known coverage | 23% | 70% | 43% |
+
+- Findings:
+  - The greedy methods already reach high ILD because their redundancy term rewards different districts. That geographic diversity makes 44% of their shortlists infeasible within the trip's hours. MAP-Elites optimizes whole sets with the time and budget penalties, which cuts infeasible shortlists by 60% with nDCG between MMR and Plackett-Luce. It gives up some district and category variety to do so.
+  - It keeps part of the REC-05 fairness gain over MMR, with coverage and lesser-known coverage nearly doubled. It loses most of the within-band share, because compact, feasible sets leave less room for scattered lesser-known attractions.
+  - The fairness and feasibility objectives conflict. A shared Pareto treatment, for example adding exposure as a MAP-Elites descriptor, is possible follow-up work.
+  - The 5-draw MAP-Elites exposure figures are noisier than the 20-draw Plackett-Luce ones.
+
+## 2026-12-08 · Plackett-Luce exposure-fair shortlist · REC-05, REC-01, REC-04, INFRA-01
+
+- The policy is a sequential Plackett-Luce over the REC-01 MMR marginal utility, U = 0.7 relevance − 0.3 redundancy + 0.3 new-interest coverage − 0.15 previously shown + b × lesser-known. At each position, P(i) ∝ exp(U_i / τ), sampled with the Gumbel-max trick, in `intelligence/ranking/plackett_luce.py`. As τ approaches 0 with b = 0, it reproduces the deterministic shortlist (tested), so REC-01 is the special case. A plain Plackett-Luce over relevance alone was rejected because it would discard REC-01's diversity until REC-06 replaces it. The REC-04 relevance score feeds the policy, and redundancy uses the same category Jaccard and district weights as Node.
+- Exposure uses position weights 1/log2(rank + 1) for the k shown positions and 0 for the rest. Expected exposure per attraction comes from 128 Monte Carlo rankings. Fairness is merit-proportional group exposure, after Singh & Joachims (2018) and Diaz et al. (2020): ratio = (exposure of lesser-known ÷ relevance of lesser-known) ÷ (exposure of popular ÷ relevance of popular), with the band 1.0 ≤ ratio ≤ 1.5. The first version enforced only the lower bound and, offline, over-exposed lesser-known attractions, with a mean ratio of 3.05, which treats popular attractions unfairly in turn. The band fixed this.
+- Parameter choice replaces the planned PL-Rank gradient with a grid: τ ∈ {0.005, 0.01, 0.02, 0.05, 0.1} and b ∈ {0, 0.005, …, 0.3}, 50 settings. Every setting uses the same Gumbel noise (common random numbers), so differences between settings are not sampling noise. With two bounded parameters, a vectorised grid is exact over its points, needs no tuning of step sizes, and took 56–72 ms for 248 candidates on the live service. The policy with the best expected nDCG inside the band wins. If none is inside, the one closest to 1 on a log scale wins.
+- The shown list is one fresh draw from the chosen policy, with a seed sent by Express (`crypto.randomInt`) and echoed back, so a reported list can be reproduced. On regeneration, the last position is restricted to attractions not shown before when no new one has appeared. The first position never gets the boost, as in REC-01.
+- API: `/recommend/rank` accepts optional `limit` (1–12), `previous` (≤ 12 IDs), `seed`, and per-candidate `matches`. With `limit`, it adds `ordered: true`, `selection: [{ id, exposure, lesserKnown }]`, `stages.exposure: "plackett-luce"`, and `exposure: { policy, deterministic, target, seed }`, where policy and deterministic are each `{ temperature, boost, lesserKnownRatio, ndcg, targetMet }`. Without `limit`, the response is unchanged. Express sends `limit = min(12, 2 + tripDays)` and uses the selection only when it has exactly that many distinct eligible IDs. Otherwise it runs MMR with the service scores. `/api/recommendations` adds `ranking.order` (`plackett-luce` or `mmr`), `ranking.exposure` when sampled, and an `exposure` value per item. Existing fields are unchanged, so the Flutter app needs no change. The existing lesser-known label still uses the REC-01 rule.
+- Offline evaluation, `npm run ranking:evaluate`, writes `artifacts/ranking_eval.json`. It covers 108 profiles, 20 draws each, SBERT relevance, 348 eligible and 142 lesser-known attractions:
+
+  | Metric | REC-01 MMR | Plackett-Luce |
+  | --- | --- | --- |
+  | Mean nDCG@k | 0.968 | 0.939 |
+  | Median exposure ratio | 0.58 | 1.22 |
+  | Profiles within the 1.0–1.5 band | 11% | 69% |
+  | Profiles under-exposing lesser-known | 63% | 18% |
+  | Catalog coverage over repeated requests | 29% | 77% |
+  | Lesser-known coverage | 23% | 85% |
+  | Gini of total exposure | 0.88 | 0.82 |
+
+  Fairness costs about 3% nDCG. Some profiles miss the band in evaluation because the policy is chosen on 128 samples and judged on 20 new draws, and because some profiles cannot reach it within the boost limit. Gini changes little because many catalog attractions are relevant to few profiles. Eligibility in the evaluation uses catalog interests, which approximates Express's category keywords.
+
+## 2026-12-08 · Review-derived labels, review profiles, and first TabPFN results · DATA-06, REC-04, DATA-03
+
+- `Reviews.csv` (Windows-1252, 16,156 reviews by 10,475 reviewers of 76 core attractions) has no budget, trip length, or transport, and its star ratings barely separate visited attractions (leave-one-out AUC 0.485), so ratings are not used as labels. `scripts/convertReviews.js` (`npm run reviews:convert`) and the pure `services/reviewLabelService.js` build one leave-one-out query per reviewer with at least two catalog attractions (2,659 eligible, 1,500 used by default):
+  - One visit, chosen with a seeded PRNG, is held out as label 1.
+  - Interests are those most shared by the reviewer's other visits (at most three).
+  - Four unvisited attractions are drawn as label 0, weighted by review count.
+  - Earlier analysis found that random negatives let popularity alone score AUC 0.611. With popularity-weighted negatives, popularity scores AUC 0.504 on the test split.
+  - Group type comes from the text of the other visits through keyword patterns, and only when one type wins. It was found for 192 of the 1,500 travellers.
+  - Names match through catalog names and aliases after curly apostrophes are normalized. All 76 attractions match.
+- Output columns follow `preference_relevance.csv`, plus `source=reviews`, with blank unknown fields. Traveller IDs are `rv-` plus a SHA-256 prefix of the user ID. No user IDs, locations, or names are written.
+- `train.read_labels` now accepts blank `trip_days`, `budget_lkr`, `group_type`, and `transport`. The matching features are NaN, and the one-hot features are all zero. Training reads the planner CSV and the review CSV by default (`--labels` overrides) and adds `metrics.sources`. When the test split contains more than one source, it also reports `testBySource`.
+- NDCG@5 now breaks ties pessimistically, placing relevant items last. The previous stable sort gave tied scores credit for row order, and the converter writes the relevant row first in each group, which inflated tag matching to 0.812.
+- Review profiles: `review_texts.json` holds up to 40 of the most helpful reviews per attraction, at least 40 characters long and cut at 600. They come only from reviewers with a single catalog visit, so no labelled traveller's own words describe the place they are tested on.
+  - `intelligence/relevance/review_profiles.py` averages the normalized SBERT embeddings into one profile per catalog ID and maps service IDs to catalog IDs through `catalog.json`.
+  - The new feature `cos_review_profile` is the profile's cosine with the interest centroid, and NaN without reviews. The feature list is now 32, so models saved with the old layout are ignored.
+  - The service embeds the profiles at start-up when preloading and caches them in `embeddings.npz`. `/recommend/reload` reloads them.
+  - Review text is a model input only and is never returned or displayed.
+- First real run: `FinetunedTabPFNClassifier` v2 on CPU, 5,250 training rows (1,050 travellers), with 1,125 calibration and 1,125 test rows (225 travellers each). It stopped after 5 of 10 epochs (about 80 s each, 600 s limit with early stopping), with training loss between 0.484 and 0.500. Test results on the 225 held-out travellers, each with one relevant item among five (random NDCG@5 ≈ 0.590):
+
+  | Scorer | ROC AUC | NDCG@5 |
+  | --- | --- | --- |
+  | Fine-tuned TabPFN | 0.632 | 0.674 |
+  | Tag match | 0.588 | 0.638 (random ties), 0.518 (pessimistic) |
+  | Review profile cosine | 0.552 | 0.614 |
+  | SBERT cold start | 0.573 | 0.613 |
+  | Popularity | 0.504 | 0.590 |
+
+- Interpretation: TabPFN improves on every baseline, and popularity carries almost no signal, as the matched sampling intended. The labels are a proxy: visits judged against interests inferred from other visits, with no planner choices and no budget or trip details. In training, every budget, trip-length, and transport feature is unknown, but live requests always have them, so the model has never seen the values it would receive. Planner-labelled data and app feedback are needed before deploying the model for live ranking. At the user's request, the model was moved to `artifacts/relevance-reviews-2026-12-08/`, where the service does not load it, and live ranking stays on SBERT. To use the model, move it back to `artifacts/relevance/` and call `/recommend/reload`.
+- Test isolation fix: the knowledge-graph API test now redirects `state.CATALOG_FILE` and uses the fake encoder. Before, it overwrote `artifacts/catalog.json` with four test records and embedded them with real SBERT.
+
 ## 2026-12-08 · OpenStreetMap coordinates with human review · DATA-05, DATA-04, DATA-03, ROUTE-03
 
 - All 164 lesser-known records had sampled coordinates: the core-attraction centroid of their district plus a small offset. Those coordinates feed the knowledge graph `NEAR` edges, distance checks, and routes, so nearby-place links for these attractions were approximate. `scripts/fetchAttractionCoordinates.js` targets the entries that `planEntries` would otherwise sample, in the same resumable review workflow as DATA-04: `data/coordinateReview.csv`, `--apply`, `data/attractionCoordinates.json`, and `data/attractionCoordinateRejects.json`.
@@ -348,7 +563,7 @@ The built-in image generator used “Photorealistic illustrative editorial trave
 
 ## 2026-12-03 · OSRM road travel-time matrix · ROUTE-03, ROUTE-01, ROUTE-02
 
-- Use self-hosted OSRM (`osrm-backend` v5.27.1, MLD algorithm) built from the Geofabrik Sri Lanka extract. `backend/osrm/prepare.sh` builds separate car and foot networks and `docker-compose.yml` serves them on ports 5000 and 5001 with `--max-table-size 200`. OSRM was chosen because it is open source, works offline, and its Table service returns a full directional matrix in one request. The public demo server allows light use only and serves driving only, so it is not configured by default. The built map data is not committed.
+- Use self-hosted OSRM (`osrm-backend` v5.27.1, MLD algorithm) built from the Geofabrik Sri Lanka extract. `backend/osrm/prepare.sh` builds separate car and foot networks and `docker-compose.yml` serves them on ports 5000 and 5001 (car moved to 5002 on 2026-12-09) with `--max-table-size 200`. OSRM was chosen because it is open source, works offline, and its Table service returns a full directional matrix in one request. The public demo server allows light use only and serves driving only, so it is not configured by default. The built map data is not committed.
 - New protected configuration: `OSRM_URL` (car, required for matrices), `OSRM_FOOT_URL` (Walking), and optional `OSRM_MAX_TABLE_SIZE` (default 100) and `OSRM_TIMEOUT_MS` (default 15000).
 - New API: POST `/api/travel-times` with `{ attractionIds, transport? }` returns `{ attractionIds, transport, profile, estimate?, durationsMinutes, distancesKm, unreachable, snapDistancesMeters }`. It returns 400 for invalid, duplicate, more than 100, or archived attractions and 503 when OSRM is unavailable. The layering is controller → `travelTimeMatrixService` → `attractionRepository`, with the HTTP call in `osrmClient`.
 - The client splits larger catalogs into source × destination blocks within the table limit and fills one square matrix. It skips a block containing only one stop compared with itself, because OSRM requires two coordinates and the value is zero. Coordinates are sent as `longitude,latitude`. Query separators stay literal because OSRM rejects `%3B`. OSRM `null` cells remain `null` instead of a penalty value, so each solver decides how to handle unroutable pairs. Snap distances help identify points far from a road.

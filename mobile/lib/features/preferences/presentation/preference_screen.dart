@@ -36,12 +36,36 @@ class _PreferenceScreenState extends State<PreferenceScreen> {
   };
   static const _groups = ['Solo', 'Couple', 'Family', 'Friends'];
   static const _transport = ['Car', 'Public Transport', 'Motorbike', 'Walking'];
+  // Starting group sizes; the server assumes the same sizes when none is sent (CTX-01).
+  static const _groupSizes = {
+    'Solo': 1,
+    'Couple': 2,
+    'Family': 4,
+    'Friends': 4,
+  };
+  static const _maxGroupSize = 50;
+  static const _months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
 
   final _interests = <TravelInterest>{};
   final _budget = TextEditingController();
   int _days = 1;
   String? _group;
+  int? _groupSize;
   String? _ride;
+  DateTime? _startDate;
 
   @override
   void dispose() {
@@ -79,7 +103,97 @@ class _PreferenceScreenState extends State<PreferenceScreen> {
         budget: budget!,
         groupType: _group!,
         transport: _ride!,
+        startDate: _startDate,
+        groupSize: _groupSize,
       ),
+    );
+  }
+
+  Future<void> _pickStartDate() async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _startDate ?? today,
+      firstDate: today,
+      lastDate: today.add(const Duration(days: 365)),
+      helpText: 'Trip start date',
+    );
+    if (picked != null) setState(() => _startDate = picked);
+  }
+
+  String _dateLabel(DateTime date) =>
+      '${date.day} ${_months[date.month - 1]} ${date.year}';
+
+  Widget _startDateField(TextTheme textTheme, ColorScheme colors) {
+    final date = _startDate;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: _pickStartDate,
+                icon: const Icon(Icons.calendar_today_outlined, size: 18),
+                label: Text(
+                  date == null ? 'Choose a start date' : _dateLabel(date),
+                ),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(48),
+                  alignment: Alignment.centerLeft,
+                  side: const BorderSide(color: _outline),
+                  foregroundColor: const Color(0xFFECECEC),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+              ),
+            ),
+            if (date != null)
+              IconButton(
+                tooltip: 'Clear start date',
+                onPressed: () => setState(() => _startDate = null),
+                icon: const Icon(Icons.close),
+              ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Optional. With dates, suggestions account for the weather forecast and the season.',
+          style: textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+        ),
+      ],
+    );
+  }
+
+  Widget _groupSizeStepper(TextTheme textTheme) {
+    final size = _groupSize ?? 1;
+    return Row(
+      children: [
+        IconButton(
+          tooltip: 'Remove a traveller',
+          onPressed: size > 2
+              ? () => setState(() => _groupSize = size - 1)
+              : null,
+          icon: const Icon(Icons.remove_circle_outline),
+        ),
+        Expanded(
+          child: Text(
+            '$size travellers',
+            textAlign: TextAlign.center,
+            style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+          ),
+        ),
+        IconButton(
+          tooltip: 'Add a traveller',
+          color: exploreOrange,
+          onPressed: size < _maxGroupSize
+              ? () => setState(() => _groupSize = size + 1)
+              : null,
+          icon: const Icon(Icons.add_circle_outline),
+        ),
+      ],
     );
   }
 
@@ -270,6 +384,10 @@ class _PreferenceScreenState extends State<PreferenceScreen> {
                       ),
                     ),
                     _PlanSection(
+                      title: 'When does your trip start?',
+                      child: _startDateField(textTheme, colors),
+                    ),
+                    _PlanSection(
                       title: "What's your total budget? (LKR)",
                       child: Semantics(
                         label: 'Total budget in Sri Lankan rupees',
@@ -300,10 +418,22 @@ class _PreferenceScreenState extends State<PreferenceScreen> {
                     ),
                     _PlanSection(
                       title: 'Who are you travelling with?',
-                      child: _choices(
-                        _groups,
-                        _group,
-                        (value) => setState(() => _group = value),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _choices(
+                            _groups,
+                            _group,
+                            (value) => setState(() {
+                              _group = value;
+                              _groupSize = _groupSizes[value];
+                            }),
+                          ),
+                          if (_group != null && _group != 'Solo') ...[
+                            const SizedBox(height: 8),
+                            _groupSizeStepper(textTheme),
+                          ],
+                        ],
                       ),
                     ),
                     _PlanSection(

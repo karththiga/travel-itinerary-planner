@@ -119,6 +119,34 @@ void main() {
     };
     var recommendationRequests = 0;
     var restoreRequests = 0;
+    Map<String, dynamic> plan({
+      String? date,
+      int day = 1,
+      String status = 'planned',
+      int version = 1,
+    }) => {
+      'version': version,
+      'travel': 'estimate',
+      'lunch': {'start': 750, 'end': 810},
+      'days': [
+        for (final number in [1, 2])
+          {
+            'day': number,
+            'date': date == null ? null : '2099-01-0$number',
+            'activities': [
+              if (number == day)
+                {
+                  'id': 'act-1',
+                  'attractionId': alternatePlace['_id'],
+                  'start': 510,
+                  'end': 600,
+                  'travelMinutes': null,
+                  'status': status,
+                },
+            ],
+          },
+      ],
+    };
     Map<String, dynamic>? savedTrip;
     Map<String, dynamic>? booking;
     final itinerarySelection = {
@@ -273,12 +301,63 @@ void main() {
             'budget': 25000,
             'groupType': 'Family',
             'transport': 'Car',
+            'groupSize': 5,
           });
           savedTrip = {
             'id': 'saved-trip',
             'preferences': body['preferences'],
             'stops': [alternatePlace],
+            'itinerary': plan(),
           };
+          return http.Response(jsonEncode({'trip': savedTrip}), 200);
+        case '/api/itineraries':
+          expect(jsonDecode(request.body)['attractionIds'], [
+            alternatePlace['_id'],
+          ]);
+          return http.Response(jsonEncode({'itinerary': plan()}), 200);
+        case '/api/auth/me/trips/saved-trip' when request.method == 'PATCH':
+          expect(jsonDecode(request.body), {'startDate': isA<String>()});
+          savedTrip!['itinerary'] = plan(date: 'set', version: 2);
+          return http.Response(jsonEncode({'trip': savedTrip}), 200);
+        case '/api/auth/me/trips/saved-trip/check':
+          return http.Response(
+            jsonEncode({
+              'trip': savedTrip,
+              'disruptions': [
+                {
+                  'type': 'rain',
+                  'message': 'Rain likely (90%) at North Coast on 2099-01-01.',
+                },
+              ],
+              'proposal': {
+                'id': 'p1',
+                'solver': 'cp-sat',
+                'changes': [
+                  {
+                    'type': 'moved',
+                    'name': 'North Coast',
+                    'fromDay': 1,
+                    'toDay': 2,
+                    'fromStart': 510,
+                    'toStart': 510,
+                  },
+                ],
+                'itinerary': plan(date: 'set', day: 2, version: 3),
+              },
+            }),
+            200,
+          );
+        case '/api/auth/me/trips/saved-trip/proposals/p1/accept':
+          savedTrip!['itinerary'] = plan(date: 'set', day: 2, version: 3);
+          return http.Response(jsonEncode({'trip': savedTrip}), 200);
+        case '/api/auth/me/trips/saved-trip/activities/act-1':
+          expect(jsonDecode(request.body), {'status': 'completed'});
+          savedTrip!['itinerary'] = plan(
+            date: 'set',
+            day: 2,
+            status: 'completed',
+            version: 4,
+          );
           return http.Response(jsonEncode({'trip': savedTrip}), 200);
         case '/api/auth/me/trips/saved-trip':
           expect(request.method, 'DELETE');
@@ -298,6 +377,7 @@ void main() {
             'budget': 25000,
             'groupType': 'Family',
             'transport': 'Car',
+            'groupSize': 5,
             'excluded': [if (regenerating) firstPlace['_id']],
             'previous': [if (attempt > 1) alternatePlace['_id']],
           });
@@ -308,6 +388,18 @@ void main() {
                   'attraction': regenerating ? alternatePlace : firstPlace,
                   'matches': ['Nature'],
                   'discovery': false,
+                  if (!regenerating)
+                    'context': {
+                      'reasons': [
+                        'Rain likely (80%) on your dates',
+                        'Uncertain fit',
+                      ],
+                      'uncertain': true,
+                      'weather': {
+                        'maxRainProbability': 80,
+                        'temperatureMax': 27.6,
+                      },
+                    },
                 },
               ],
             }),
@@ -537,6 +629,11 @@ void main() {
     await tester.scrollUntilVisible(family, 160, scrollable: planScroll);
     await tester.pumpAndSettle();
     await tester.tap(family);
+    await tester.pumpAndSettle();
+    expect(find.text('4 travellers'), findsOneWidget);
+    await tester.tap(find.byTooltip('Add a traveller'));
+    await tester.pumpAndSettle();
+    expect(find.text('5 travellers'), findsOneWidget);
     final car = find.widgetWithText(OutlinedButton, 'Car');
     await tester.scrollUntilVisible(car, 160, scrollable: planScroll);
     await tester.pumpAndSettle();
@@ -550,6 +647,19 @@ void main() {
     expect(find.text('2 Days'), findsOneWidget);
     expect(find.text('LKR 25000.00'), findsOneWidget);
     expect(find.text('Matches your nature interest'), findsOneWidget);
+    expect(find.text('5 travellers'), findsOneWidget);
+    expect(find.text('Uncertain fit'), findsOneWidget);
+    expect(find.text('Rain 80% · 28°C'), findsOneWidget);
+    expect(find.text('Rain likely (80%) on your dates'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Weather data by Open-Meteo.com'),
+      160,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Weather data by Open-Meteo.com'), findsOneWidget);
+    await tester.ensureVisible(find.byTooltip('Save attraction'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Save attraction'));
     await tester.pumpAndSettle();
     expect(bookmarks, contains("attraction:${firstPlace['_id']}"));
@@ -680,6 +790,35 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Your Sri Lanka Adventure'), findsOneWidget);
     expect(find.text('North Coast'), findsOneWidget);
+    // Following a saved trip: set a date, repair after rain, and check off a visit (ADAPT-01).
+    await tapVisible(find.text('Start this trip'));
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(find.text('My Itinerary'), findsOneWidget);
+    expect(find.textContaining('— North Coast'), findsOneWidget);
+    await tester.tap(find.byTooltip('Check for changes'));
+    await tester.pumpAndSettle();
+    expect(find.text('Plan changed'), findsOneWidget);
+    expect(
+      find.text('Rain likely (90%) at North Coast on 2099-01-01.'),
+      findsOneWidget,
+    );
+    expect(find.text('North Coast: Day 1 08:30 → Day 2 08:30'), findsOneWidget);
+    await tester.tap(find.text('Apply changes'));
+    await tester.pumpAndSettle();
+    expect(find.text('Plan updated.'), findsOneWidget);
+    expect(find.text('No attractions scheduled for this day.'), findsOneWidget);
+    await tester.tap(find.text('Day 2'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Update North Coast'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mark done'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(Chip, 'Done'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Follow this trip'), findsOneWidget);
+    expect(find.text('Day 1 · Free day'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Remove North Coast itinerary'));

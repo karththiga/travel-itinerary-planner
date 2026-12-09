@@ -1,0 +1,10 @@
+{
+  "groupBudget": { "hard": true },
+  "rain": { "probability": 60, "penalty": 0.15 },
+  "season": { "outPenalty": 0.08, "inBonus": 0.04 },
+  "familyStrenuous": {
+    "categories": ["hiking", "trekking", "climbing", "rafting", "adventure", "rock"],
+    "penalty": 0.1
+  },
+  "conformal": { "alpha": 0.1, "unlikelyPenalty": 0.15 }
+}

@@ -43,6 +43,44 @@ void main() {
     expect(Recommendation.fromJson(_recommendation()).reasons, isEmpty);
   });
 
+  test('reads trip-date context and tolerates its absence', () {
+    final item = Recommendation.fromJson({
+      ..._recommendation(),
+      'context': {
+        'excluded': false,
+        'reasons': ['Best visited in Jan, Feb'],
+        'uncertain': true,
+        'weather': {'maxRainProbability': 72.4, 'temperatureMax': 30},
+      },
+    });
+    expect(item.context!.reasons, ['Best visited in Jan, Feb']);
+    expect(item.context!.uncertain, isTrue);
+    expect(item.context!.weather!.maxRainProbability, 72);
+    expect(item.context!.weather!.temperatureMax, 30.0);
+    expect(Recommendation.fromJson(_recommendation()).context, isNull);
+  });
+
+  test('sends the start date and group size only when chosen', () {
+    final dated = TripPreferences(
+      interests: const ['Nature'],
+      tripDays: 2,
+      budget: 30000,
+      groupType: 'Family',
+      transport: 'Car',
+      startDate: DateTime(2027, 1, 5),
+      groupSize: 5,
+    );
+    expect(dated.toJson()['startDate'], '2027-01-05');
+    expect(dated.toJson()['groupSize'], 5);
+    final roundTrip = TripPreferences.fromJson(
+      jsonDecode(jsonEncode(dated.toJson())) as Map<String, dynamic>,
+    );
+    expect(roundTrip.startDate, DateTime(2027, 1, 5));
+    expect(roundTrip.groupSize, 5);
+    expect(_preferences.toJson().keys, isNot(contains('startDate')));
+    expect(_preferences.toJson().keys, isNot(contains('groupSize')));
+  });
+
   test('sends feedback events with the session and preferences', () async {
     late http.Request sent;
     final repository = TripPlanningRepository(

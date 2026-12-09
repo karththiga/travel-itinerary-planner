@@ -191,6 +191,9 @@ class _SignedInShellState extends State<SignedInShell> {
           repository: widget.tripPlanning,
           stops: trip.stops,
           onOpen: _openAttraction,
+          itinerary: trip.itinerary,
+          trip: trip,
+          savedTrips: widget.savedTrips,
         ),
       ),
     );

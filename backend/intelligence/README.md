@@ -32,9 +32,10 @@ cd backend && .venv-intelligence/bin/python -m pytest intelligence/tests
 | Endpoint | Purpose |
 | --- | --- |
 | `GET /health` | Status and loaded components |
-| `POST /kg/build`, `GET /kg/stats`, `POST /kg/context` | Tourism knowledge graph (DATA-03) |
-| `POST /recommend/rank` | The single recommendation call from Express (REC-04 onward) |
+| `POST /kg/build`, `GET /kg/stats`, `POST /kg/context` | Tourism knowledge graph (DATA-03). The rank call's context stage also uses the KG directly (CTX-01) |
+| `POST /recommend/rank` | The single recommendation call from Express: relevance (REC-04), plus, when `limit` is sent, an exposure-fair Plackett-Luce policy (REC-05) and a MAP-Elites shortlist (REC-06). A context stage (CTX-01) runs after relevance |
 | `POST /recommend/reload` | Load a newly trained relevance model |
+| `POST /repair/plan` | Minimum-perturbation repair of an active trip with CP-SAT (ADAPT-01) |
 
 ## Relevance model (REC-04)
 
@@ -61,6 +62,22 @@ Without a trained model, `/recommend/rank` scores candidates with SBERT cosine s
 4. Load the model with `curl -X POST localhost:8001/recommend/reload`, or restart the service.
 
 A test that fine-tunes real TabPFN runs only with `RUN_TABPFN=1`.
+
+## Exposure-fair ranking (REC-05)
+
+With `limit`, `/recommend/rank` samples the shortlist from a Plackett-Luce policy over the REC-01 MMR utility. For each request it picks the temperature and lesser-known boost so that lesser-known attractions get 1.0–1.5× the exposure per unit of relevance that popular ones get. Run `npm run ranking:evaluate` to compare the policy with the deterministic shortlist over 108 planner profiles. The results go to `artifacts/ranking_eval.json`.
+
+## Diversity (REC-06)
+
+MAP-Elites chooses the shortlist from an archive of whole shortlists, indexed by category variety and geographic spread. A shortlist's quality is relevance, plus REC-05 exposure and interest coverage, minus time and budget overruns. The REC-05 policy then orders the chosen shortlist. In Express, `INTELLIGENCE_DIVERSITY` selects `fair-map-elites` (default; adds a lesser-known-share descriptor and a merit-proportional selection band), `map-elites`, `feasible` (REC-05 samples filtered by time and budget), or `off`. `npm run ranking:evaluate` compares REC-01, REC-05, and REC-06.
+
+## Contextual suitability (CTX-01)
+
+After relevance, `context/stage.py` applies the rules in `context/rules.json`: group admission over budget (excluded), rain on outdoor attractions with an indoor alternative from the KG, season, and family plus strenuous activities. Edit the JSON to change thresholds; it is read on every request. Express sends daily Open-Meteo forecasts per district in the request's `weather` field when the trip starts within 16 days. With a trained TabPFN model, Mondrian split-conformal sets (α = 0.1) from `calibration.json` mark fits as confident, uncertain, or unlikely. Run `npm run conformal:evaluate -- --calibration <path>` to check coverage on held-out travellers.
+
+## Itinerary repair (ADAPT-01)
+
+`repair/cpsat_repair.py` repairs the remaining days of an active trip after rain, a closure or a delay. Express sends the days (earliest start, end, lunch), the trip's visits (fixed when completed or in progress, with forbidden days), replacement candidates with relevance and fees, and a travel-time matrix in minutes. CP-SAT routes each day as a circuit with travel times, keeps opening hours and the lunch break, and minimises drops, day moves, start shifts, changes to unaffected visits and travel, minus a reward for relevant replacements. The search stops after 2 s; the response reports `status` (`optimal` or `feasible`), the objective and its proven bound. Express falls back to a greedy repair when the service is down or no plan is found.
 
 ## Roadmap
 

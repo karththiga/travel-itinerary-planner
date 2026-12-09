@@ -145,12 +145,14 @@ Acceptance checks cover profile persistence, password confirmation, legacy login
 - Creating a travel route opens Your Sri Lanka Adventure with a highlands illustration, selected duration, transport, and interests, and counts for days, attractions, and interests.
 - The travel plan groups the server-ordered attractions into days, marks days without suggested stops as free, and opens either an individual day's stops or the full itinerary. Each stop links to attraction details.
 - Acceptance checks cover actual preference and attraction values, free days when stops are fewer than days, day and full itinerary navigation, and Back returning to the shortlist.
+- Follow-up (ADAPT-01): with a server itinerary, the plan lists every trip day, and empty days appear as free days in their place. Without one, the earlier split applies.
 
 ## UI-13 Day-by-day itinerary
 
 - My Itinerary opens from View Full Itinerary or a day in the preview. Scrollable day tabs show the selected day's themed, numbered timeline with suggested start times, attraction images where available, visit durations, admission, and a lunch break when the plan spans midday. Free days have an empty state.
 - The daily summary shows the attraction count. View Route on Map opens a zoomable preview for the selected day's stops with valid coordinates. Tapping a timeline attraction opens its details.
 - Acceptance checks cover matching the generated stop order, switching days, opening a free day, and opening the map from a day with coordinates.
+- Follow-up (ADAPT-01): with a server itinerary, start times come from the server and include travel between stops, opening hours, and the lunch window. A followed trip adds visit statuses and Check for changes.
 
 ## UI-14 Route map preview
 
@@ -164,6 +166,7 @@ Acceptance checks cover profile persistence, password confirmation, legacy login
 - Travellers can save a generated itinerary from its preview. Saved opens on Trips and offers a Places section for existing bookmarks.
 - Saved Trips lists account itineraries with the trip length, stop count, and preferred transport. Travellers can reopen the itinerary, its day timeline and map, or remove the saved trip. Trips remain available after signing in again.
 - Acceptance checks cover saving and reopening the generated stop order and preferences, repeated saves without duplicates, removal, account isolation, and existing place bookmarks.
+- Follow-up (ADAPT-01): a saved trip stores its server itinerary and can be started and followed from its preview.
 
 ## ADMIN-01 Platform administration
 
@@ -292,3 +295,77 @@ Acceptance checks cover profile persistence, password confirmation, legacy login
 - One request ranks all candidates. The REC-01 and UI-11 filters, MMR diversity, lesser-known boost, removals, and regeneration still apply. The service score replaces only the interest-tag share. Cards can show model reasons, for example a similar description or predicted relevance. If the service is unavailable, slow, or incomplete, recommendations use the REC-01 tag ranking. The response states which source ranked the list.
 - The app records implicit feedback by recommendation session. Stops kept in a travel route and bookmarked suggestions count as relevant, and removed suggestions count as not relevant. Feedback never blocks planning. Training combines this feedback with the user-supplied labeled CSV, keeps each traveler in only one split, and reports ROC AUC and NDCG@5 on held-out travelers against SBERT and tag-matching baselines. It also saves held-out calibration predictions for CTX-01.
 - Acceptance checks cover cached and normalized embeddings, features for unknown and sampled values, cold-start ranking and reasons, stale-model rejection, the ranking endpoint, the labeled CSV format, the minimum data requirement, traveler-disjoint splits, NDCG, real TabPFN fine-tuning (opt-in), ranking with service scores, each fallback case, feedback validation and labels, and the Flutter feedback request.
+
+## REC-05 Exposure-fair stochastic recommendations
+
+- When the intelligence service is available, the Plan shortlist is sampled from a Plackett-Luce policy rather than chosen deterministically, so attractions just below the top are shown some of the time and regeneration draws a fresh list. Each step draws the next attraction with probability that grows with the REC-01 shortlist score, which combines relevance, new-interest coverage, a redundancy penalty, and a penalty for previously shown attractions, plus a small boost for lesser-known attractions. The first result ignores the boost, as in REC-01, and a regenerated list always contains at least one attraction that was not shown before.
+- For each request, the service chooses the sampling temperature and lesser-known boost that give the best expected ranking quality (nDCG) while keeping lesser-known attractions' expected exposure per unit of relevance between 1.0 and 1.5 times that of popular attractions. Lesser-known follows the REC-01 median rule. When no setting reaches the band, the one closest to equal exposure per relevance is used. The boost is limited to 0.3, far below a large difference in relevance.
+- Each recommendation carries its expected exposure. The response states that Plackett-Luce ordered the list and reports the chosen temperature, boost, exposure ratio, expected nDCG, whether the band was met, and the deterministic REC-01 figures for comparison. Without the service, or with an invalid selection, the REC-01 MMR shortlist and its lesser-known boost are used unchanged.
+- An offline evaluation compares REC-01 with the policy over 108 planner profiles: single interests and pairs of interests, each with 1-, 3-, and 7-day trips. It reports mean nDCG, median exposure ratio, the share of profiles within the band or under-exposed, catalog and lesser-known coverage over repeated requests, and the Gini of total exposure.
+- Acceptance checks cover the median rule, the deterministic policy reproducing MMR, redundancy spreading the list, the band met with small nDCG loss, seeded repeatability and variation between seeds, the new-attraction rule, inputs without groups and very short lists, the Gini measure, the endpoint returning a selection only when a limit is sent, Express using a valid selection, and Express falling back to MMR for invalid selections.
+
+## REC-06 Quality-diversity shortlist with MAP-Elites
+
+- When the intelligence service is available, the Plan shortlist is chosen as a whole set rather than built one place at a time. MAP-Elites keeps an archive of candidate shortlists on a 6 × 6 grid of category variety (how unalike the categories are) and geographic spread (mean distance between places). Each cell holds the best shortlist found with that kind of diversity. The archive starts from shortlists sampled by the REC-05 policy and improves them by swapping places.
+- A shortlist's quality rewards relevance, the exposure the REC-05 policy would give its places, and coverage of the selected interests. It penalizes visits plus estimated travel that exceed 8 hours per trip day, and admission for the group that exceeds the budget. Group size is the traveller's explicit group size (CTX-01) when given, otherwise the default for the group type.
+- The shown shortlist is drawn from the archive's shortlists within 0.05 of the best quality, favoring more varied categories, and the REC-05 policy then orders it. On regeneration, shortlists made only of previously shown places are excluded. The response reports the number of filled cells, the best quality, the number of near-best alternatives, and the chosen shortlist's quality, variety, spread, and cell.
+- If MAP-Elites cannot run, the REC-05 sampled shortlist is used. Without the service, REC-01 applies.
+- The shortlist stage is configurable with `INTELLIGENCE_DIVERSITY`:
+  - `fair-map-elites` (default, chosen after the option comparison): MAP-Elites also records each shortlist's lesser-known share and draws only from shortlists closest to a lesser-known share proportional to lesser-known relevance (the REC-05 1.0–1.5 band).
+  - `map-elites`: as described above.
+  - `feasible`: the first REC-05 sampled shortlist that fits the trip's time and budget.
+  - `off` or `0`: the REC-05 sample alone.
+
+  The response names the mode used.
+- The offline evaluation compares REC-01, REC-05, and REC-06 on nDCG, intra-list diversity, distinct categories and districts, the share of shortlists exceeding trip time, exposure fairness, coverage, and exposure Gini.
+- Acceptance checks cover the diversity descriptors, the fairness descriptor and band preference, the feasibility filter and its fallback, each mode at the endpoint and in configuration, quality rewards and penalties, a filled archive with a valid and repeatable shortlist no worse than its seed, regeneration excluding fully repeated shortlists, intra-list diversity, empty input, the endpoint running or skipping MAP-Elites, and Express reporting the MAP-Elites order and sending coordinates.
+
+## CTX-01 Contextual suitability: trip dates, weather, rules, and uncertainty
+
+- The planner accepts two optional inputs: a trip start date (from today to a year ahead) and a group size (1–50). Choosing a group type sets a starting size (Solo 1, Couple 2, Family 4, Friends 4), which Couple, Family, and Friends travellers can change. Without a size, the same defaults apply. Both values are saved with a trip and sent with feedback.
+- Admission is checked for the whole group: an attraction whose fee × group size exceeds the trip budget is not suggested. This applies with and without the intelligence service.
+- With a start date within the next 16 days, Express fetches a daily forecast from Open-Meteo for each district with candidate attractions, for the trip days inside the forecast window. Forecasts are cached for an hour. Later trips, and failed weather requests, fall back to seasonal rules only, and planning never fails because of weather.
+- When the intelligence service is available, a context stage runs after relevance and before the REC-05 and REC-06 stages. Rules come from a JSON file, so thresholds change without code changes:
+  - Group budget (hard): admission for the group above the budget excludes the attraction.
+  - Rain (soft, −0.15): an outdoor attraction whose district has a 60% or higher chance of rain on a trip day. The reason names an indoor alternative nearby from the knowledge graph when there is one.
+  - Season (soft, +0.04 or −0.08): the trip month is inside or outside the attraction's best months. Skipped when best months are sample placeholders.
+  - Family and strenuous (soft, −0.1): a family trip to a hiking, trekking, climbing, rafting, adventure, or rock attraction.
+- With a trained TabPFN model, conformal prediction (α = 0.1) gives each attraction a set of plausible outcomes. A set holding only "suits" is confident. A set holding both outcomes is shown as "Uncertain fit". A set holding only "does not suit" lowers the score by 0.15 with the reason "Unlikely to suit these preferences". Likely rain on an outdoor attraction adds "does not suit" to its set. With the SBERT cold-start scorer, no conformal sets are produced.
+- Each recommendation carries its context: rule reasons, whether the fit is uncertain, and the trip-date weather (highest chance of rain, rainy days, highest temperature). The response states whether weather came from a forecast, seasonal rules, or neither, and how many attractions were excluded. Excluded attractions are never shown or selected.
+- The recommendations screen shows the start date and group size with the other preferences, an "Uncertain fit" badge, a weather chip with the rain chance and temperature, the rule reasons, and the credit "Weather data by Open-Meteo.com" linking to Open-Meteo whenever forecasts are shown.
+- An offline check (`npm run conformal:evaluate`) measures class-conditional coverage on held-out travellers from the model's calibration split.
+- Acceptance checks cover start date and group size validation, group-level admission with and without the service, the forecast window, Open-Meteo parsing and failure typing, per-district fetching and caching, weather failures returning no forecast, each rule and its reason, sampled best months being skipped, conformal coverage at the target rate, too little calibration data keeping both outcomes, the stage applying conformal sets only to TabPFN scores, the endpoint returning context and keeping excluded attractions out of the shortlist, Express removing excluded attractions and forwarding context, an explicit group size overriding the group-type default in MAP-Elites, and the app sending, saving, and showing the new values.
+
+
+## ADAPT-01 Server-side itinerary, active trips, and minimum-perturbation repair
+
+- **Server-side itinerary.** After a travel route is created, the server plans each day: the ordered stops are split over the trip days as before.
+  - Each visit gets a start and end time from 08:30, after the previous visit plus travel, no earlier than opening time, and outside a free lunch hour (12:30–13:30).
+  - A visit that would run past closing time or 18:30 is kept but marked as possibly running late.
+  - Travel uses road times when OSRM is available and a labelled straight-line estimate otherwise.
+  - Without the server plan, the app keeps its own day split and suggested times (UI-12, UI-13).
+- **Saved plans.** Saving a trip stores this plan. Trips saved earlier get a plan the first time they are followed.
+- **Following a trip.** A saved trip can be followed from its preview. Without a start date, the traveller chooses one first.
+  - The day timeline shows server times, travel minutes, replacement visits, and late warnings.
+  - Each visit can be marked in progress, done, skipped, or planned again.
+- **Checking for changes.** Following a trip offers Check for changes. It looks at days from today onwards for three disruptions:
+  - rain at or above the CTX-01 threshold on an outdoor visit's date (Open-Meteo forecast);
+  - an attraction that is archived or closed at the planned time;
+  - a planned visit today whose start time has passed.
+- **Repairing the plan.** When something is disrupted, the server proposes a repaired plan for today onwards.
+  - It never changes completed, in-progress, or skipped visits or earlier days. It keeps visits inside opening hours, the day, and the lunch break. It keeps rained-out outdoor visits off rainy days.
+  - It prefers, in order: retiming a visit, moving it to another day, replacing it with a nearby attraction that matches the trip's interests and fits the remaining budget, and finally dropping it.
+  - Visits the disruption did not affect stay as they were whenever possible.
+  - The intelligence service solves this with CP-SAT. Without the service, or when CP-SAT finds no plan, a greedy repair produces one.
+- **Accepting a repair.** The Plan changed sheet lists the disruptions and each change: moved, retimed, removed, or added, with days and times. It also says whether the optimiser or the quick fix produced the plan.
+  - Apply changes makes the proposal the trip's plan and adds snapshots of new places. Keep current plan leaves it unchanged.
+  - A proposal can be applied only while the plan is unchanged since it was made.
+  - Concurrent changes from another device are refused with a message to reload.
+- **Acceptance checks:**
+  - Scheduling: travel, opening hours, lunch, and late marking; the road and estimated travel sources; the itinerary endpoint's validation.
+  - Detection: each disruption, with completed and in-progress visits never disrupted.
+  - Greedy repair: moving, replacing, dropping, and re-timing a day that is behind.
+  - CP-SAT repair: moving a rained-out visit while leaving others untouched; replacement by relevance; budget and opening hours for replacements; retiming versus moving when behind; fixed completed visits; unreachable pairs.
+  - Merging: completed visits keep their recorded times, and changes are described.
+  - Flows: a check with CP-SAT, the greedy fallback, accepting, a stale proposal, a quiet check clearing an old proposal, statuses with version conflicts, trips without a date or plan, and simulation switched off.
+  - App: parsing; following, repairing, and checking off a visit in the app flow.

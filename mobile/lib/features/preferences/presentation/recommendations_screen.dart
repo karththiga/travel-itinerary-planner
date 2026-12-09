@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/theme/explore_lanka_theme.dart';
 import '../../attractions/data/attraction.dart';
@@ -107,6 +108,10 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
     setState(() => _routing = true);
     try {
       final stops = await widget.repository.createRoute(ids);
+      final itinerary = await widget.repository.itinerary(
+        widget.preferences,
+        stops.map((stop) => stop.id).toList(),
+      );
       if (!mounted) return;
       Navigator.of(context).push(
         MaterialPageRoute<void>(
@@ -114,6 +119,7 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
             preferences: widget.preferences,
             repository: widget.repository,
             stops: stops,
+            itinerary: itinerary,
             onOpen: widget.onOpen,
             onSave: () => widget.onSaveTrip(widget.preferences, stops),
           ),
@@ -167,6 +173,10 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
                       ...preferences.interests,
                       '${preferences.tripDays} ${preferences.tripDays == 1 ? 'Day' : 'Days'}',
                       'LKR ${preferences.budget.toStringAsFixed(2)}',
+                      if (preferences.startDate case final date?)
+                        'From ${isoDate(date)}',
+                      if (preferences.groupSize case final size?)
+                        '$size ${size == 1 ? 'traveller' : 'travellers'}',
                     ])
                       DecoratedBox(
                         decoration: BoxDecoration(
@@ -235,6 +245,8 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
                             }),
                     ),
                   ),
+                if (_items.any((item) => item.context?.weather != null))
+                  const _WeatherCredit(),
                 if ((!_loading || _regenerating) && _error == null)
                   OutlinedButton.icon(
                     onPressed: busy ? null : () => _load(regenerate: true),
@@ -290,6 +302,8 @@ class _RecommendationCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final place = item.attraction;
     final theme = Theme.of(context);
+    final context_ = item.context;
+    final notes = context_?.reasons ?? const <String>[];
     return Card(
       margin: const EdgeInsets.only(bottom: 14),
       color: theme.colorScheme.surface,
@@ -362,13 +376,70 @@ class _RecommendationCard extends StatelessWidget {
                           if (item.discovery) 'Lesser-known destination',
                           // Model explanations beyond the interest match, e.g. a similar description.
                           ...item.reasons.where(
-                            (reason) => !reason.startsWith('Matches your'),
+                            (reason) =>
+                                !reason.startsWith('Matches your') &&
+                                !notes.contains(reason),
                           ),
                         ].join(' · '),
                       ),
                     ),
                   ],
                 ),
+                if (context_ != null &&
+                    (context_.uncertain || context_.weather != null)) ...[
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      if (context_.uncertain)
+                        const _ContextChip(
+                          icon: Icons.help_outline,
+                          label: 'Uncertain fit',
+                          color: Color(0xFFE8C15A),
+                        ),
+                      if (context_.weather case final weather?)
+                        _ContextChip(
+                          icon: weather.maxRainProbability >= 60
+                              ? Icons.umbrella_outlined
+                              : Icons.wb_sunny_outlined,
+                          label: [
+                            'Rain ${weather.maxRainProbability}%',
+                            if (weather.temperatureMax case final t?)
+                              '${t.round()}°C',
+                          ].join(' · '),
+                          color: weather.maxRainProbability >= 60
+                              ? const Color(0xFF7FB3F0)
+                              : const Color(0xFFCCCCCC),
+                        ),
+                    ],
+                  ),
+                ],
+                for (final note in notes.where(
+                  (note) => note != 'Uncertain fit',
+                ))
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.info_outline,
+                          size: 17,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            note,
+                            style: TextStyle(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 Wrap(
                   spacing: 8,
                   children: [
@@ -386,6 +457,61 @@ class _RecommendationCard extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _ContextChip extends StatelessWidget {
+  const _ContextChip({
+    required this.icon,
+    required this.label,
+    required this.color,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border.all(color: color.withValues(alpha: 0.6)),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 16, color: color),
+            const SizedBox(width: 6),
+            Text(label, style: TextStyle(color: color)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Open-Meteo requires attribution wherever its forecasts appear (CC BY 4.0).
+class _WeatherCredit extends StatelessWidget {
+  const _WeatherCredit();
+
+  static final _uri = Uri.parse('https://open-meteo.com/');
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: TextButton(
+        onPressed: () => launchUrl(_uri, mode: LaunchMode.externalApplication),
+        style: TextButton.styleFrom(padding: EdgeInsets.zero),
+        child: const Text(
+          'Weather data by Open-Meteo.com',
+          style: TextStyle(fontSize: 12, decoration: TextDecoration.underline),
+        ),
       ),
     );
   }

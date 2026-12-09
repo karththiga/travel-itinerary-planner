@@ -11,7 +11,9 @@
     "kg:build": "node scripts/buildKnowledgeGraph.js",
     "feedback:export": "node scripts/exportFeedback.js",
     "relevance:train": ".venv-intelligence/bin/python -m intelligence.relevance.train",
-    "reviews:convert": "node scripts/convertReviews.js"
+    "reviews:convert": "node scripts/convertReviews.js",
+    "ranking:evaluate": ".venv-intelligence/bin/python -m intelligence.ranking.evaluate",
+    "conformal:evaluate": ".venv-intelligence/bin/python -m intelligence.context.evaluate_conformal"
   },
   "keywords": [],
   "author": "",

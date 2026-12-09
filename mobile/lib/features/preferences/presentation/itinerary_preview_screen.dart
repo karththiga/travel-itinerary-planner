@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 
 import '../../bookings/data/booking_repository.dart';
@@ -9,14 +7,17 @@ import '../../bookings/presentation/booking_screen.dart';
 import '../../../core/theme/explore_lanka_theme.dart';
 import '../../attractions/data/attraction.dart';
 import '../../auth/data/auth_repository.dart';
+import '../data/saved_trip_repository.dart';
 import '../data/travel_day.dart';
 import '../data/trip_planning_repository.dart';
 import 'day_itinerary_screen.dart';
 
 const _routeNote =
     'Suggested order based on straight-line distance. Check travel times and opening hours before leaving.';
+const _scheduleNote =
+    'Times include travel between stops and a lunch break. Check opening hours before leaving.';
 
-class ItineraryPreviewScreen extends StatelessWidget {
+class ItineraryPreviewScreen extends StatefulWidget {
   const ItineraryPreviewScreen({
     super.key,
     required this.preferences,
@@ -24,6 +25,9 @@ class ItineraryPreviewScreen extends StatelessWidget {
     required this.stops,
     required this.onOpen,
     this.onSave,
+    this.itinerary,
+    this.trip,
+    this.savedTrips,
   });
 
   final TripPreferences preferences;
@@ -32,36 +36,100 @@ class ItineraryPreviewScreen extends StatelessWidget {
   final ValueChanged<Attraction> onOpen;
   final Future<void> Function()? onSave;
 
-  void _showDays(BuildContext context, List<TravelDay> days, int initialDay) {
+  /// Server plan with visit times (ADAPT-01); without it the app splits the stops itself.
+  final Itinerary? itinerary;
+
+  /// A saved trip, which can be followed day by day and repaired.
+  final SavedTrip? trip;
+  final SavedTripRepository? savedTrips;
+
+  @override
+  State<ItineraryPreviewScreen> createState() => _ItineraryPreviewScreenState();
+}
+
+class _ItineraryPreviewScreenState extends State<ItineraryPreviewScreen> {
+  late SavedTrip? _trip = widget.trip;
+  bool _starting = false;
+
+  TripPreferences get preferences => _trip?.preferences ?? widget.preferences;
+  List<Attraction> get stops => _trip?.stops ?? widget.stops;
+  Itinerary? get itinerary => _trip?.itinerary ?? widget.itinerary;
+
+  List<TravelDay> get _days {
+    if (itinerary case final plan?) return TravelDay.fromItinerary(plan, stops);
+    final planned = TravelDay.split(stops, preferences.tripDays);
+    return [
+      ...planned,
+      for (var day = planned.length + 1; day <= preferences.tripDays; day++)
+        TravelDay(day, const []),
+    ];
+  }
+
+  void _showDays(int initialDay, {bool follow = false}) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (context) => DayItineraryScreen(
-          days: days,
-          repository: repository,
+          days: _days,
+          repository: widget.repository,
           transport: preferences.transport,
-          tripDays: preferences.tripDays,
+          tripDays: _days.length,
           initialDay: initialDay,
-          onOpen: onOpen,
+          onOpen: widget.onOpen,
+          itinerary: itinerary,
+          trip: follow ? _trip : null,
+          savedTrips: follow ? widget.savedTrips : null,
+          onTripChanged: (trip) {
+            if (mounted) setState(() => _trip = trip);
+          },
         ),
       ),
     );
   }
 
+  /// Opens the trip in follow mode on today's day, asking for a start date first if needed.
+  Future<void> _follow() async {
+    var trip = _trip!;
+    if (trip.itinerary?.dated != true) {
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      final date = await showDatePicker(
+        context: context,
+        initialDate: today,
+        firstDate: today,
+        lastDate: today.add(const Duration(days: 365)),
+        helpText: 'Trip start date',
+      );
+      if (date == null || !mounted) return;
+      setState(() => _starting = true);
+      try {
+        trip = await widget.savedTrips!.setStartDate(trip.id, date);
+        if (!mounted) return;
+        setState(() => _trip = trip);
+      } on AuthException catch (error) {
+        if (mounted) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(error.message)));
+        }
+        return;
+      } finally {
+        if (mounted) setState(() => _starting = false);
+      }
+    }
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final current = trip.itinerary!.days.firstWhere(
+      (day) => day.date != null && !day.date!.isBefore(today),
+      orElse: () => trip.itinerary!.days.first,
+    );
+    _showDays(current.number, follow: true);
+  }
+
   @override
   Widget build(BuildContext context) {
     final bookings = BookingScope.maybeOf(context);
-    final plannedDays = math.min(preferences.tripDays, stops.length);
-    final days = [
-      for (var index = 0; index < plannedDays; index++)
-        TravelDay(
-          index + 1,
-          stops.sublist(
-            (index * stops.length / plannedDays).ceil(),
-            ((index + 1) * stops.length / plannedDays).ceil(),
-          ),
-        ),
-    ];
-    final freeDays = preferences.tripDays - plannedDays;
+    final onSave = widget.onSave;
+    final days = _days;
+    final planned = days.where((day) => day.stops.isNotEmpty).toList();
     return Theme(
       data: buildTripPlanningTheme(),
       child: Scaffold(
@@ -127,34 +195,49 @@ class ItineraryPreviewScreen extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             for (final day in days)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.calendar_month_outlined),
-                title: Text(
-                  day.title,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
+              if (day.stops.isEmpty)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.event_available_outlined),
+                  onTap: () => _showDays(day.number),
+                  trailing: const Icon(Icons.chevron_right),
+                  title: Text('Day ${day.number} · Free day'),
+                )
+              else
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.calendar_month_outlined),
+                  title: Text(
+                    day.title,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: Text(
+                    day.stops.map((stop) => stop.name).join(' · '),
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => _showDays(day.number),
                 ),
-                subtitle: Text(day.stops.map((stop) => stop.name).join(' · ')),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => _showDays(context, days, day.number),
-              ),
-            if (freeDays > 0)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.event_available_outlined),
-                onTap: () => _showDays(context, days, plannedDays + 1),
-                trailing: const Icon(Icons.chevron_right),
-                title: Text(
-                  freeDays == 1
-                      ? 'Day ${preferences.tripDays} · Free day'
-                      : 'Days ${plannedDays + 1}–${preferences.tripDays} · Free days',
-                ),
-              ),
             const SizedBox(height: 12),
+            if (_trip != null && widget.savedTrips != null) ...[
+              FilledButton.icon(
+                onPressed: _starting || planned.isEmpty ? null : _follow,
+                icon: const Icon(Icons.play_arrow_rounded),
+                label: Text(
+                  itinerary?.dated == true
+                      ? 'Follow this trip'
+                      : 'Start this trip',
+                ),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(54),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
             FilledButton(
-              onPressed: days.isEmpty
-                  ? null
-                  : () => _showDays(context, days, 1),
+              onPressed: planned.isEmpty ? null : () => _showDays(1),
               style: FilledButton.styleFrom(
                 minimumSize: const Size.fromHeight(54),
                 shape: RoundedRectangleBorder(
@@ -175,7 +258,7 @@ class ItineraryPreviewScreen extends StatelessWidget {
                         tripDays: preferences.tripDays,
                       ),
                       dayStops: {
-                        for (final day in days)
+                        for (final day in planned)
                           day.number: day.stops
                               .map((stop) => stop.name)
                               .toList(),
@@ -188,8 +271,8 @@ class ItineraryPreviewScreen extends StatelessWidget {
               ),
             ],
             const SizedBox(height: 14),
-            const Text(
-              _routeNote,
+            Text(
+              itinerary == null ? _routeNote : _scheduleNote,
               textAlign: TextAlign.center,
               style: TextStyle(color: Color(0xFFCCCCCC)),
             ),

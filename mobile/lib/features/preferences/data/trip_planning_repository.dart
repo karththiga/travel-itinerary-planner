@@ -2,6 +2,9 @@ import 'dart:convert';
 
 import '../../../core/network/api_service.dart';
 import '../../attractions/data/attraction.dart';
+import 'itinerary.dart';
+
+export 'itinerary.dart';
 
 class TripPreferences {
   const TripPreferences({
@@ -10,6 +13,8 @@ class TripPreferences {
     required this.budget,
     required this.groupType,
     required this.transport,
+    this.startDate,
+    this.groupSize,
   });
 
   final List<String> interests;
@@ -17,7 +22,44 @@ class TripPreferences {
   final double budget;
   final String groupType;
   final String transport;
+
+  /// First day of the trip (CTX-01). Optional: with it, the planner checks the weather forecast
+  /// and the season for those dates.
+  final DateTime? startDate;
+
+  /// Number of travellers (CTX-01). Optional: the server assumes a size from [groupType].
+  final int? groupSize;
+
+  factory TripPreferences.fromJson(Map<String, dynamic> json) {
+    return TripPreferences(
+      interests: List<String>.from(json['interests'] as List),
+      tripDays: json['tripDays'] as int,
+      budget: (json['budget'] as num).toDouble(),
+      groupType: json['groupType'] as String,
+      transport: json['transport'] as String,
+      startDate: json['startDate'] is String
+          ? DateTime.tryParse(json['startDate'] as String)
+          : null,
+      groupSize: json['groupSize'] is int ? json['groupSize'] as int : null,
+    );
+  }
+
+  Map<String, Object> toJson() => {
+    'interests': interests,
+    'tripDays': tripDays,
+    'budget': budget,
+    'groupType': groupType,
+    'transport': transport,
+    if (startDate case final date?) 'startDate': isoDate(date),
+    'groupSize': ?groupSize,
+  };
 }
+
+/// A calendar date as YYYY-MM-DD, without time or time zone.
+String isoDate(DateTime date) =>
+    '${date.year.toString().padLeft(4, '0')}-'
+    '${date.month.toString().padLeft(2, '0')}-'
+    '${date.day.toString().padLeft(2, '0')}';
 
 class Recommendation {
   const Recommendation(
@@ -25,6 +67,7 @@ class Recommendation {
     this.matches,
     this.discovery, {
     this.reasons = const [],
+    this.context,
   });
 
   final Attraction attraction;
@@ -34,6 +77,9 @@ class Recommendation {
   /// Explanations from the relevance model (REC-04); empty when tag matching ranked the list.
   final List<String> reasons;
 
+  /// Trip-date suitability (CTX-01); null when the intelligence service did not rank the list.
+  final RecommendationContext? context;
+
   factory Recommendation.fromJson(Map<String, dynamic> json) {
     return Recommendation(
       Attraction.fromJson(json['attraction'] as Map<String, dynamic>),
@@ -42,6 +88,54 @@ class Recommendation {
       reasons: json['reasons'] is List
           ? List<String>.from(json['reasons'] as List)
           : const [],
+      context: json['context'] is Map<String, dynamic>
+          ? RecommendationContext.fromJson(
+              json['context'] as Map<String, dynamic>,
+            )
+          : null,
+    );
+  }
+}
+
+/// Rule, weather and uncertainty notes for one suggestion (CTX-01).
+class RecommendationContext {
+  const RecommendationContext({
+    this.reasons = const [],
+    this.uncertain = false,
+    this.weather,
+  });
+
+  /// Notes from the context rules, such as likely rain or the best months to visit.
+  final List<String> reasons;
+
+  /// The conformal prediction set holds both outcomes: the model cannot tell if this suits.
+  final bool uncertain;
+  final TripWeather? weather;
+
+  factory RecommendationContext.fromJson(Map<String, dynamic> json) {
+    return RecommendationContext(
+      reasons: json['reasons'] is List
+          ? List<String>.from(json['reasons'] as List)
+          : const [],
+      uncertain: json['uncertain'] == true,
+      weather: json['weather'] is Map<String, dynamic>
+          ? TripWeather.fromJson(json['weather'] as Map<String, dynamic>)
+          : null,
+    );
+  }
+}
+
+/// Forecast over the trip dates for the attraction's district (Open-Meteo).
+class TripWeather {
+  const TripWeather({required this.maxRainProbability, this.temperatureMax});
+
+  final int maxRainProbability;
+  final double? temperatureMax;
+
+  factory TripWeather.fromJson(Map<String, dynamic> json) {
+    return TripWeather(
+      maxRainProbability: (json['maxRainProbability'] as num? ?? 0).round(),
+      temperatureMax: (json['temperatureMax'] as num?)?.toDouble(),
     );
   }
 }
@@ -74,11 +168,7 @@ class TripPlanningRepository {
     required List<String> previous,
   }) async {
     final rows = await _request('recommendations', 'recommendations', {
-      'interests': preferences.interests,
-      'tripDays': preferences.tripDays,
-      'budget': preferences.budget,
-      'groupType': preferences.groupType,
-      'transport': preferences.transport,
+      ...preferences.toJson(),
       'excluded': excluded,
       'previous': previous,
     });
@@ -96,13 +186,7 @@ class TripPlanningRepository {
     try {
       await _api.planTrip('recommendations/feedback', {
         'sessionId': sessionId,
-        'preferences': {
-          'interests': preferences.interests,
-          'tripDays': preferences.tripDays,
-          'budget': preferences.budget,
-          'groupType': preferences.groupType,
-          'transport': preferences.transport,
-        },
+        'preferences': preferences.toJson(),
         'events': [
           for (final entry in actions.entries)
             {'attractionId': entry.key, 'action': entry.value.name},
@@ -110,6 +194,25 @@ class TripPlanningRepository {
       });
     } catch (_) {
       // Feedback is optional.
+    }
+  }
+
+  /// Day plan with visit times from the server (ADAPT-01), or null when it is unavailable so the
+  /// app can fall back to its own day split.
+  Future<Itinerary?> itinerary(
+    TripPreferences preferences,
+    List<String> ids,
+  ) async {
+    try {
+      final response = await _api.planTrip('itineraries', {
+        'preferences': preferences.toJson(),
+        'attractionIds': ids,
+      });
+      if (response.statusCode != 200) return null;
+      final json = jsonDecode(utf8.decode(response.bodyBytes));
+      return Itinerary.fromJson(json['itinerary'] as Map<String, dynamic>);
+    } catch (_) {
+      return null;
     }
   }
 

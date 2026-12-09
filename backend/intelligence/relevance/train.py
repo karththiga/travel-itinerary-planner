@@ -118,7 +118,9 @@ def ndcg_at(groups: np.ndarray, labels: np.ndarray, scores: np.ndarray, k: int =
         mask = groups == group
         if labels[mask].sum() == 0:
             continue
-        order = np.argsort(-scores[mask], kind="stable")[:k]
+        # Ties are broken pessimistically (relevant items last) so that coarse scores, such as
+        # the tag fraction, gain nothing from the order the rows happen to be in.
+        order = np.lexsort((labels[mask], -scores[mask]))[:k]
         gains = labels[mask][order]
         dcg = sum(gain / math.log2(rank + 2) for rank, gain in enumerate(gains))
         ideal = sorted(labels[mask], reverse=True)[:k]

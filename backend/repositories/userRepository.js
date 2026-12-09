@@ -86,6 +86,26 @@ async function insertTrip(id, trip, limit) {
   return result.modifiedCount === 1;
 }
 
+// Replaces a trip's fields only if its itinerary is still at expectedVersion (null: no itinerary
+// yet), so concurrent changes from two devices cannot overwrite each other. Unset fields are
+// removed. Returns whether the trip was updated.
+async function updateTrip(id, tripId, expectedVersion, fields) {
+  const match = expectedVersion === null
+    ? { id: tripId, itinerary: { $exists: false } }
+    : { id: tripId, 'itinerary.version': expectedVersion };
+  const set = {};
+  const unset = {};
+  for (const [key, value] of Object.entries(fields)) {
+    if (value === undefined) unset[`savedTrips.$.${key}`] = '';
+    else set[`savedTrips.$.${key}`] = value;
+  }
+  const result = await User.updateOne(
+    { _id: id, savedTrips: { $elemMatch: match } },
+    { ...(Object.keys(set).length && { $set: set }), ...(Object.keys(unset).length && { $unset: unset }) },
+  ).exec();
+  return result.modifiedCount === 1;
+}
+
 function removeTrip(id, tripId) {
   return User.updateOne({ _id: id }, { $pull: { savedTrips: { id: tripId } } }).exec();
 }
@@ -103,5 +123,6 @@ function countTravelers() {
 }
 
 module.exports = {
+  updateTrip,
   countAccounts, countTravelers,
   isAdmin, listTrips, findTrip, insertTrip, removeTrip, create, findCredentials, profile, ensureIndexes, findAccount, updateProfile, listBookmarks, setBookmark, issuePasswordReset, resetPassword };

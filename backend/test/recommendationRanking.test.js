@@ -69,3 +69,51 @@ test('unexpected errors from the ranking call are not hidden', async (t) => {
   const broken = { post: async () => { throw new TypeError('bug'); } };
   await assert.rejects(service.recommend(PREFS, { client: broken }), TypeError);
 });
+
+test('an exposure-fair selection from the service sets the shortlist and its order', async (t) => {
+  t.mock.method(repository, 'list', async () => CATALOG);
+  const client = stubClient(({ candidates }) => ({
+    items: candidates.map((candidate) => ({ id: candidate.id, score: 0.5, reasons: [] })),
+    ordered: true,
+    selection: [{ id: id(1), exposure: 0.8, lesserKnown: true }, { id: id(2), exposure: 0.6, lesserKnown: false }],
+    stages: { relevance: 'sbert', exposure: 'plackett-luce', diversity: 'map-elites' },
+    exposure: { policy: { temperature: 0.02, boost: 0.01, lesserKnownRatio: 1.1, ndcg: 0.95, targetMet: true } },
+    diversity: { cellsFilled: 9, chosen: { quality: 0.9, categoryDiversity: 0.5, spread: 0.2, cell: [3, 1] } },
+  }));
+  const result = await service.recommend({ ...PREFS, previous: [id(2)] }, { client });
+  assert.equal(result.order, 'map-elites');
+  assert.equal(result.diversity.cellsFilled, 9);
+  assert.deepEqual(result.recommendations.map((item) => String(item.attraction._id)), [id(1), id(2)]);
+  assert.equal(result.recommendations[0].exposure, 0.8);
+  assert.equal(result.exposure.policy.targetMet, true);
+  const [{ body }] = client.calls;
+  assert.equal(body.limit, 3, 'a one-day trip shows up to three places');
+  assert.deepEqual(body.previous, [id(2)]);
+  assert.ok(Number.isInteger(body.seed));
+  assert.deepEqual(body.candidates[0].matches, ['Religious']);
+  assert.equal(body.candidates[0].latitude, 7, 'coordinates let the service estimate travel time');
+});
+
+test('an invalid selection falls back to MMR with the service scores', async (t) => {
+  t.mock.method(repository, 'list', async () => CATALOG);
+  const items = (candidates) => candidates.map((candidate) => ({ id: candidate.id, score: candidate.id === id(2) ? 0.9 : 0.1 }));
+  const answers = [
+    (candidates) => ({ items: items(candidates), ordered: true, selection: [{ id: id(1) }] }),
+    (candidates) => ({ items: items(candidates), ordered: true, selection: [{ id: id(1) }, { id: id(1) }] }),
+    (candidates) => ({ items: items(candidates), ordered: true, selection: [{ id: id(1) }, { id: id(3) }] }),
+  ];
+  for (const answer of answers) {
+    const result = await service.recommend(PREFS, { client: stubClient(({ candidates }) => answer(candidates)) });
+    assert.equal(result.order, 'mmr');
+    assert.equal(String(result.recommendations[0].attraction._id), id(2));
+  }
+});
+
+test('the diversity mode comes from INTELLIGENCE_DIVERSITY and defaults to fair MAP-Elites', () => {
+  assert.equal(service.diversityMode({}), 'fair-map-elites');
+  assert.equal(service.diversityMode({ INTELLIGENCE_DIVERSITY: 'map-elites' }), 'map-elites');
+  assert.equal(service.diversityMode({ INTELLIGENCE_DIVERSITY: '0' }), 'off');
+  assert.equal(service.diversityMode({ INTELLIGENCE_DIVERSITY: 'Fair-Map-Elites' }), 'fair-map-elites');
+  assert.equal(service.diversityMode({ INTELLIGENCE_DIVERSITY: 'feasible' }), 'feasible');
+  assert.equal(service.diversityMode({ INTELLIGENCE_DIVERSITY: 'nonsense' }), 'fair-map-elites');
+});

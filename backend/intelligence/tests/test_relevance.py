@@ -95,7 +95,7 @@ def test_rank_endpoint_returns_scored_items_for_express(client):
         "preferences": {**PREFS, "interests": ["Religious", "Nightlife"]},
         "candidates": [BEACH, TEMPLE, FALLS], "includeFeatures": True,
     }).json()
-    assert body["ordered"] is False and body["stages"] == {"relevance": "sbert"} and body["model"] is None
+    assert body["ordered"] is False and body["stages"] == {"relevance": "sbert", "context": "rules"} and body["model"] is None
     assert [item["id"] for item in body["items"]][0] == "t"
     assert set(body["items"][0]["features"]) == set(features.FEATURE_NAMES)
     assert client.post("/recommend/rank", json={"preferences": PREFS, "candidates": []}).json()["items"] == []
@@ -205,3 +205,10 @@ def test_training_reports_each_label_source_separately(tmp_path):
     assert metrics["sources"] == {"csv": 21, "reviews": 21}
     assert set(metrics["testBySource"]) == {"csv", "reviews"}
     assert set(metrics["testBySource"]["reviews"]) == {"tabpfn", "sbert", "tagMatch"}
+
+
+def test_ndcg_gives_tied_scores_no_credit_for_row_order():
+    groups = np.array(["a"] * 3)
+    labels = np.array([1, 0, 0])
+    assert train.ndcg_at(groups, labels, np.array([0.5, 0.5, 0.5])) == pytest.approx(0.5)
+    assert train.ndcg_at(groups, labels, np.array([0.9, 0.5, 0.1])) == pytest.approx(1.0)

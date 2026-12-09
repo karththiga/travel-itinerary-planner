@@ -3,6 +3,7 @@ const auth = require('./authService');
 const users = require('../repositories/userRepository');
 const attractions = require('../repositories/attractionRepository');
 const { readPreferences } = require('./recommendationService');
+const itineraries = require('./itineraryService');
 
 const tripLimit = 30;
 const objectId = /^[a-f0-9]{24}$/;
@@ -51,6 +52,8 @@ async function save(token, body) {
     budget: parsed.budget,
     groupType: input.groupType,
     transport: input.transport,
+    ...(parsed.startDate && { startDate: parsed.startDate }),
+    ...(parsed.groupSize && { groupSize: parsed.groupSize }),
   };
   const id = createHash('sha256').update(JSON.stringify([preferences, ids])).digest('hex');
   const existing = await users.findTrip(user.id, id);
@@ -61,7 +64,10 @@ async function save(token, body) {
     throw new auth.AuthError('INVALID_TRIP', 'An attraction is no longer available. Generate the trip again.');
   }
 
-  const trip = { id, preferences, stops: ids.map((key) => snapshot(places.get(key))) };
+  const ordered = ids.map((key) => places.get(key));
+  // The server-side plan (ADAPT-01) is saved with the trip so it can be followed and repaired.
+  const itinerary = await itineraries.forPlaces(ordered, preferences);
+  const trip = { id, preferences, stops: ordered.map(snapshot), itinerary };
   if (await users.insertTrip(user.id, trip, tripLimit)) return trip;
   const concurrent = await users.findTrip(user.id, id);
   if (concurrent) return concurrent;
@@ -76,4 +82,4 @@ async function remove(token, id) {
   await users.removeTrip(user.id, id);
 }
 
-module.exports = { list, save, remove };
+module.exports = { list, save, remove, snapshot };

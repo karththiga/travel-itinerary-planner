@@ -1,5 +1,7 @@
+const { randomInt } = require('node:crypto');
 const attractions = require('../repositories/attractionRepository');
 const { clientFromEnv, IntelligenceUnavailableError } = require('./intelligenceClient');
+const weatherService = require('./weatherService');
 
 const tags = {
   History: ['history', 'heritage', 'archaeology', 'museum', 'fort'],
@@ -28,17 +30,37 @@ function validIds(value, limit) {
     value.every((id) => typeof id === 'string' && /^[a-f0-9]{24}$/i.test(id));
 }
 
+// Party size when the planner sends none (CTX-01 adds an explicit group size).
+const DEFAULT_GROUP_SIZE = { Solo: 1, Couple: 2, Family: 4, Friends: 4 };
+
+// Optional trip start date (CTX-01): a real calendar date from yesterday to a year ahead.
+function validStartDate(value, now = new Date()) {
+  if (value === undefined) return true;
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) return false;
+  const today = weatherService.today(now);
+  return value >= weatherService.addDays(today, -1) && value <= weatherService.addDays(today, 366);
+}
+
 function readPreferences(body) {
-  const { interests, tripDays, budget, groupType, transport, excluded = [], previous = [] } = body ?? {};
+  const {
+    interests, tripDays, budget, groupType, transport, excluded = [], previous = [], startDate, groupSize,
+  } = body ?? {};
   if (!Array.isArray(interests) || interests.length < 1 || interests.length > 8 ||
       !interests.every((interest) => typeof interest === 'string' && Object.hasOwn(tags, interest)) ||
       !Number.isSafeInteger(tripDays) || tripDays < 1 || !Number.isFinite(budget) || budget <= 0 ||
       !['Solo', 'Couple', 'Family', 'Friends'].includes(groupType) ||
       !['Car', 'Public Transport', 'Motorbike', 'Walking'].includes(transport) ||
-      !validIds(excluded, 500) || !validIds(previous, 12)) {
+      !validIds(excluded, 500) || !validIds(previous, 12) || !validStartDate(startDate) ||
+      (groupSize !== undefined && (!Number.isSafeInteger(groupSize) || groupSize < 1 || groupSize > 50))) {
     return null;
   }
-  return { interests: [...new Set(interests)], tripDays, budget, groupType, transport, excluded, previous };
+  return {
+    interests: [...new Set(interests)], tripDays, budget, groupType, transport, excluded, previous,
+    ...(startDate !== undefined && { startDate }),
+    ...(groupSize !== undefined && { groupSize }),
+  };
 }
 
 // Recommendations wait at most this long for the intelligence service before using tag matching.
@@ -46,33 +68,72 @@ function rankingClient(env = process.env) {
   return clientFromEnv(env, globalThis.fetch, { timeoutMs: Number(env.INTELLIGENCE_RANK_TIMEOUT_MS) || 3000 });
 }
 
-function rankingCandidate({ attraction, id }) {
+function rankingCandidate({ attraction, id, matches }) {
   const fields = ['name', 'category', 'description', 'district', 'province', 'interests', 'environment', 'entryFee',
-    'freeAdmission', 'estimatedVisitDuration', 'popularityScore', 'avgRating', 'bestMonths', 'sampleFields'];
-  return Object.fromEntries([['id', id], ...fields
+    'freeAdmission', 'estimatedVisitDuration', 'latitude', 'longitude', 'popularityScore', 'avgRating', 'bestMonths',
+    'sampleFields'];
+  return Object.fromEntries([['id', id], ['matches', matches], ...fields
     .filter((field) => attraction[field] !== undefined && attraction[field] !== null)
     .map((field) => [field, attraction[field]])]);
 }
 
-// One call to POST /recommend/rank (REC-04). Returns { source, scores: Map(id → { score, reasons }) },
-// or null when the service is unconfigured, unavailable, or returns an unusable answer.
-async function intelligenceScores(preferences, candidates, client) {
+// One call to POST /recommend/rank (REC-04, REC-05). Returns { source, scores, selection, exposure }:
+// scores is Map(id → { score, reasons }); selection is the service's exposure-fair shortlist as
+// [{ id, exposure }] when it sent a valid one, otherwise null. Returns null when the service is
+// unconfigured, unavailable, or answers with unusable scores.
+async function intelligenceScores(preferences, candidates, client, { limit, previous = [], weather = null } = {}) {
   if (!client || !candidates.length) return null;
-  const { interests, tripDays, budget, groupType, transport } = preferences;
+  const { interests, tripDays, budget, groupType, transport, startDate, groupSize } = preferences;
   try {
     const body = await client.post('/recommend/rank', {
-      preferences: { interests, tripDays, budget, groupType, transport },
+      preferences: {
+        interests, tripDays, budget, groupType, transport,
+        ...(startDate && { startDate }), ...(groupSize && { groupSize }),
+      },
       candidates: candidates.map(rankingCandidate),
+      ...(weather && { weather }),
+      ...(limit && { limit, previous, seed: randomInt(2 ** 32 - 1), diversity: diversityMode() }),
     });
     const scores = new Map((body.items ?? [])
       .filter((item) => typeof item.id === 'string' && Number.isFinite(item.score))
       .map((item) => [item.id, { score: Math.min(Math.max(item.score, 0), 1), reasons: item.reasons ?? [] }]));
     if (!candidates.every(({ id }) => scores.has(id))) return null;
-    return { source: body.stages?.relevance ?? 'unknown', scores };
+    // CTX-01 context per item: reasons, an uncertain flag, trip weather, and hard exclusions.
+    const contexts = new Map((body.items ?? []).filter((item) => item.context && typeof item.context === 'object')
+      .map((item) => [item.id, item.context]));
+    const eligible = candidates.filter(({ id }) => !contexts.get(id)?.excluded).length;
+    return {
+      contexts,
+      context: body.context ?? null,
+      source: body.stages?.relevance ?? 'unknown',
+      scores,
+      selection: validSelection(body, scores, Math.min(limit ?? 0, eligible), contexts),
+      exposure: body.exposure ?? null,
+      diversity: body.diversity ?? null,
+      stages: body.stages ?? {},
+    };
   } catch (error) {
     if (error instanceof IntelligenceUnavailableError) return null;
     throw error;
   }
+}
+
+// REC-06 shortlist stage: INTELLIGENCE_DIVERSITY = fair-map-elites (default, chosen by the user
+// after the option comparison), map-elites, feasible, or off (0 also means off).
+const DIVERSITY_MODES = ['map-elites', 'fair-map-elites', 'feasible', 'off'];
+function diversityMode(env = process.env) {
+  const value = (env.INTELLIGENCE_DIVERSITY ?? '').trim().toLowerCase();
+  if (value === '0') return 'off';
+  return DIVERSITY_MODES.includes(value) ? value : 'fair-map-elites';
+}
+
+// A selection is used only when it lists exactly `size` distinct known candidates.
+function validSelection(body, scores, size, contexts = new Map()) {
+  const selection = body.ordered === true && Array.isArray(body.selection) ? body.selection : null;
+  if (!selection || !size || selection.length !== size) return null;
+  const ids = selection.map((item) => item?.id);
+  if (!ids.every((id) => scores.has(id) && !contexts.get(id)?.excluded) || new Set(ids).size !== ids.length) return null;
+  return selection.map(({ id, exposure }) => ({ id, exposure: Number.isFinite(exposure) ? exposure : undefined }));
 }
 
 function similarity(a, b) {
@@ -82,19 +143,36 @@ function similarity(a, b) {
   return 0.7 * (sharedCategories / categoryCount) + 0.3 * sameDistrict;
 }
 
-async function recommend(preferences, { client = rankingClient() } = {}) {
+async function recommend(preferences, { client = rankingClient(), weather = weatherService.forTrip } = {}) {
   const { interests, tripDays, budget, excluded, previous } = preferences;
+  const size = preferences.groupSize ?? DEFAULT_GROUP_SIZE[preferences.groupType] ?? 1;
   const hidden = new Set(excluded);
   const seen = new Set(previous);
   const remaining = (await attractions.list()).flatMap((attraction) => {
     const id = String(attraction._id);
     const categories = categoriesOf(attraction);
     const matches = interestsFor(attraction, interests);
-    if (hidden.has(id) || !matches.length || attraction.entryFee > budget ||
+    // UI-11 filters; CTX-01 counts admission for the whole group.
+    if (hidden.has(id) || !matches.length || (attraction.entryFee ?? 0) * size > budget ||
         attraction.estimatedVisitDuration / 480 > tripDays) return [];
     return [{ attraction, id, matches, categories, district: attraction.district?.trim().toLowerCase() }];
   });
-  const ranked = await intelligenceScores(preferences, remaining, client);
+  const limit = Math.min(12, 2 + tripDays);
+  // Only the intelligence service uses forecasts, so weather is fetched only when it is configured.
+  const forecast = client && preferences.startDate ? await weather(preferences, remaining) : null;
+  const ranked = await intelligenceScores(preferences, remaining, client, { limit, previous, weather: forecast });
+  if (ranked) {
+    // Hard context rules (CTX-01) remove attractions before the shortlist is chosen.
+    for (const [id, context] of ranked.contexts) {
+      const index = remaining.findIndex((item) => item.id === id);
+      if (context.excluded && index !== -1) remaining.splice(index, 1);
+    }
+  }
+  const contextOf = (id) => {
+    const context = ranked?.contexts.get(id);
+    return context ? { context: { reasons: context.reasons ?? [], uncertain: context.uncertain ?? null,
+      weather: context.weather ?? null } } : {};
+  };
   const popularity = remaining.map(({ attraction }) => attraction.popularityScore)
     .filter((score) => Number.isFinite(score) && score > 0).sort((a, b) => a - b);
   const discoveryThreshold = popularity.length >= 3
@@ -102,9 +180,34 @@ async function recommend(preferences, { client = rankingClient() } = {}) {
   const isDiscovery = ({ attraction }) => attraction.popularityScore > 0 &&
     attraction.popularityScore < discoveryThreshold;
 
+  if (ranked?.selection) {
+    // REC-05/REC-06: MAP-Elites chose the set and an exposure-fair Plackett-Luce policy ordered it
+    // (or, without the diversity stage, the policy sampled the whole shortlist).
+    const byId = new Map(remaining.map((item) => [item.id, item]));
+    return {
+      relevance: ranked.source,
+      context: ranked.context,
+      order: ['map-elites', 'fair-map-elites', 'feasible'].includes(ranked.stages.diversity)
+        ? ranked.stages.diversity : 'plackett-luce',
+      exposure: ranked.exposure,
+      diversity: ranked.diversity,
+      recommendations: ranked.selection.map(({ id, exposure }) => {
+        const { attraction, matches } = byId.get(id);
+        return {
+          attraction,
+          matches,
+          discovery: isDiscovery({ attraction }),
+          reasons: ranked.scores.get(id).reasons,
+          relevanceScore: ranked.scores.get(id).score,
+          ...(exposure !== undefined && { exposure }),
+          ...contextOf(id),
+        };
+      }),
+    };
+  }
+
   const covered = new Set();
   const selected = [];
-  const limit = Math.min(12, 2 + tripDays);
   let includedDiscovery = false;
   let includedNew = false;
   const score = (item) => {
@@ -132,11 +235,16 @@ async function recommend(preferences, { client = rankingClient() } = {}) {
   }
   return {
     relevance: ranked?.source ?? 'tags',
+    context: ranked?.context ?? null,
+    order: 'mmr',
+    exposure: null,
+    diversity: null,
     recommendations: selected.map(({ attraction, id, matches }) => ({
       attraction,
       matches,
       discovery: isDiscovery({ attraction }),
       ...(ranked && { reasons: ranked.scores.get(id).reasons, relevanceScore: ranked.scores.get(id).score }),
+      ...contextOf(id),
     })),
   };
 }
@@ -165,4 +273,4 @@ async function orderStops(ids) {
   return ordered;
 }
 
-module.exports = { readPreferences, recommend, orderStops, interestsFor, INTERESTS: Object.keys(tags) };
+module.exports = { readPreferences, recommend, orderStops, interestsFor, diversityMode, INTERESTS: Object.keys(tags) };

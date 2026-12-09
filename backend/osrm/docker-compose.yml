@@ -1,4 +1,5 @@
-# Serves the networks built by prepare.sh. Car: http://localhost:5000, foot: http://localhost:5001
+# Serves the networks built by prepare.sh. Car: http://localhost:5002, foot: http://localhost:5001
+# Host port 5000 is avoided because macOS AirPlay Receiver listens on it. Override with OSRM_CAR_PORT / OSRM_FOOT_PORT.
 services:
   osrm-car:
     image: ${OSRM_IMAGE:-ghcr.io/project-osrm/osrm-backend:v5.27.1}
@@ -6,7 +7,7 @@ services:
     volumes:
       - ./data/car:/data:ro
     ports:
-      - "5000:5000"
+      - "${OSRM_CAR_PORT:-5002}:5000"
     restart: unless-stopped
   osrm-foot:
     image: ${OSRM_IMAGE:-ghcr.io/project-osrm/osrm-backend:v5.27.1}
@@ -14,5 +15,5 @@ services:
     volumes:
       - ./data/foot:/data:ro
     ports:
-      - "5001:5000"
+      - "${OSRM_FOOT_PORT:-5001}:5000"
     restart: unless-stopped

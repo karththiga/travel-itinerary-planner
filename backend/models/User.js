@@ -4,6 +4,10 @@ const savedTripSchema = new mongoose.Schema({
   id: { type: String, required: true },
   preferences: { type: mongoose.Schema.Types.Mixed, required: true },
   stops: { type: [mongoose.Schema.Types.Mixed], required: true },
+  // Day-by-day plan with visit times and statuses (ADAPT-01); trips saved earlier have none.
+  itinerary: { type: mongoose.Schema.Types.Mixed, default: undefined },
+  // A repaired plan waiting for the traveller to accept it (ADAPT-01).
+  proposal: { type: mongoose.Schema.Types.Mixed, default: undefined },
 }, { _id: false, id: false });
 
 const userSchema = new mongoose.Schema({

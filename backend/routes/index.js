@@ -7,6 +7,7 @@ const recommendations = require('../controllers/recommendationController');
 const travelTimes = require('../controllers/travelTimeController');
 const intelligence = require('../controllers/intelligenceController');
 const feedback = require('../controllers/feedbackController');
+const itineraries = require('../controllers/itineraryController');
 const limitFeedback = require('../middleware/limitFeedback');
 
 const router = express.Router();
@@ -20,6 +21,7 @@ router.post('/preferences', preferences.submit);
 router.post('/recommendations', recommendations.recommend, recommendations.handleError);
 router.post('/recommendations/feedback', limitFeedback, feedback.submit, feedback.handleError);
 router.post('/travel-route', recommendations.route, recommendations.handleError);
+router.post('/itineraries', itineraries.plan, itineraries.handleError);
 router.post('/road-route', travelTimes.roadRoute, travelTimes.handleError);
 router.post('/travel-times', travelTimes.matrix, travelTimes.handleError);
 router.get('/intelligence/status', intelligence.status);
