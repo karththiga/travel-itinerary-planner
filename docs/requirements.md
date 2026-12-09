@@ -386,4 +386,18 @@ Acceptance checks cover profile persistence, password confirmation, legacy login
   - Endpoint: a valid plan, and rejection of duplicate stops and travel times that do not cover every stop.
   - Express: the HGS assignment and order are used and timed by the scheduler; the request carries visit minutes, opening hours, the travel matrix, and the lunch length; an unavailable service and each kind of invalid answer fall back to the even split; unexpected errors are not hidden; trips saved earlier are not re-optimized.
   - App: the itinerary records whether it was optimized.
-- This milestone covers planning chosen stops. Comparing HGS with an OR-Tools Guided Local Search baseline is a separate milestone.
+- This milestone covers planning chosen stops. Comparing HGS with an OR-Tools Guided Local Search baseline is a separate milestone. Follow-up (ROUTE-05): the comparison is done offline.
+
+## ROUTE-05 HGS against an OR-Tools Guided Local Search baseline
+
+- **What it is.** An offline benchmark that shows how the ROUTE-04 Hybrid Genetic Search planner compares with an established baseline: OR-Tools routing with Guided Local Search (GLS) on the same multi-day model. The app and Express do not change: itineraries are still planned with HGS, with the even split as the fallback.
+- **Baseline.** GLS plans the same trips with the same rules as HGS: one route per trip day, 08:30–18:30 with the lunch hour kept free, visit minutes, opening hours, every chosen attraction kept, unused days free at the end, and days ordered to shorten overnight moves. It improves a cheapest-arc first plan until a time limit.
+- **Instances.** Regional trips from the attraction catalog with OSRM car travel times (ROUTE-03): 10, 25, 50 and 100 stops, 5 trips each, drawn with a fixed seed from a random attraction's nearest attractions. Each trip is run with comfortable days (about 70% full) and with half as many days (overfull).
+- **Methods.** HGS as used in production; GLS with the same time HGS took; GLS with five times that time; and a nearest-neighbour order split evenly over the days, as a reference for the fallback.
+- **Measures.** Every plan is timed by one shared evaluator: travel minutes within days, overrun minutes (starts after the latest start that still fits opening hours, and days that run past their limit), late visits, overnight moves, and solve time. HGS is compared with each GLS budget per trip on travel, overrun and late visits separately, as wins, ties and losses.
+- **Usage.** `npm run route:evaluate` (options: `--instances`, `--sizes`, `--gls-factor`) prints the tables and writes `intelligence/artifacts/route_eval.json`.
+- **Acceptance checks:**
+  - GLS planner: each day kept to one area, opening hours ordering a day, an overfull trip keeping every stop and reporting an overrun, and spare days left free.
+  - Evaluator: waiting for an opening, lateness carried on to later visits, and a long day counted once.
+  - Benchmark: runs end to end on a small matrix, covers every method and scenario, and checks that each plan visits every stop exactly once.
+- **Results (2026-12-09).** See the technical decisions. With comfortable days, HGS travels as little as or less than GLS on every trip size, and at 100 stops GLS needs about five times the time to come close. With overfull days, HGS travels less but leaves more overrun minutes than GLS, because the two solvers measure lateness differently.

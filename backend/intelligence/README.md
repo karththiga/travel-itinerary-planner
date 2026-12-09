@@ -80,6 +80,8 @@ After relevance, `context/stage.py` applies the rules in `context/rules.json`: g
 
 `repair/cpsat_repair.py` repairs the remaining days of an active trip after rain, a closure or a delay. Express sends the days (earliest start, end, lunch), the trip's visits (fixed when completed or in progress, with forbidden days), replacement candidates with relevance and fees, and a travel-time matrix in minutes. CP-SAT routes each day as a circuit with travel times, keeps opening hours and the lunch break, and minimises drops, day moves, start shifts, changes to unaffected visits and travel, minus a reward for relevant replacements. The search stops after 2 s; the response reports `status` (`optimal` or `feasible`), the objective and its proven bound. Express falls back to a greedy repair when the service is down or no plan is found.
 
+`route/hgs_planner.py` assigns an itinerary's stops to days and orders them with Hybrid Genetic Search (ROUTE-04). `route/gls_planner.py` solves the same model with OR-Tools Guided Local Search as an offline baseline; Express does not call it. Run `npm run route:evaluate` to compare HGS, GLS (at the same time as HGS and at 5× that time), and a nearest-neighbour even split on regional trips drawn from the catalog and the OSRM car matrix (ROUTE-05). The results go to `artifacts/route_eval.json`.
+
 ## Roadmap
 
 | Research gap | Package | Requirement |
@@ -90,3 +92,4 @@ After relevance, `context/stage.py` applies the rules in `context/rules.json`: g
 | 2 Diversity (MAP-Elites) | `diversity/` | REC-06 |
 | 4 Contextual factors (rules, KG and conformal prediction) | `context/` | CTX-01 |
 | 5 Dynamic adaptation (CP-SAT minimum-perturbation repair) | `repair/` | ADAPT-01 |
+| Itinerary planning (HGS, with an OR-Tools GLS baseline) | `route/` | ROUTE-04, ROUTE-05 |

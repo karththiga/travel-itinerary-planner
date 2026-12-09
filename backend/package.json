@@ -13,7 +13,8 @@
     "relevance:train": ".venv-intelligence/bin/python -m intelligence.relevance.train",
     "reviews:convert": "node scripts/convertReviews.js",
     "ranking:evaluate": ".venv-intelligence/bin/python -m intelligence.ranking.evaluate",
-    "conformal:evaluate": ".venv-intelligence/bin/python -m intelligence.context.evaluate_conformal"
+    "conformal:evaluate": ".venv-intelligence/bin/python -m intelligence.context.evaluate_conformal",
+    "route:evaluate": ".venv-intelligence/bin/python -m intelligence.route.evaluate"
   },
   "keywords": [],
   "author": "",
