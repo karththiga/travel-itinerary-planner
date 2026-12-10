@@ -7,6 +7,8 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/theme/explore_lanka_theme.dart';
 import '../../attractions/data/attraction.dart';
+import '../../assistant/data/assistant_repository.dart';
+import '../../assistant/presentation/explanation_sheet.dart';
 import '../../attractions/presentation/attraction_card.dart';
 import '../data/trip_planning_repository.dart';
 import 'itinerary_preview_screen.dart';
@@ -20,6 +22,7 @@ class RecommendationsScreen extends StatefulWidget {
     required this.onToggleSaved,
     required this.onOpen,
     required this.onSaveTrip,
+    this.assistant,
   });
 
   final TripPreferences preferences;
@@ -28,6 +31,9 @@ class RecommendationsScreen extends StatefulWidget {
   final ValueChanged<String> onToggleSaved;
   final ValueChanged<Attraction> onOpen;
   final Future<void> Function(TripPreferences, List<Attraction>) onSaveTrip;
+
+  /// Travel assistant (ASSIST-01): explains suggestions and answers questions about the trip.
+  final AssistantRepository? assistant;
 
   @override
   State<RecommendationsScreen> createState() => _RecommendationsScreenState();
@@ -122,6 +128,7 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
             itinerary: itinerary,
             onOpen: widget.onOpen,
             onSave: () => widget.onSaveTrip(widget.preferences, stops),
+            assistant: widget.assistant,
           ),
         ),
       );
@@ -139,6 +146,29 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
     } finally {
       if (mounted) setState(() => _routing = false);
     }
+  }
+
+  void _explain(Recommendation item) {
+    final place = item.attraction;
+    showExplanationSheet(
+      context,
+      name: place.name,
+      load: () => widget.assistant!.explain(
+        attractionId: place.id,
+        name: place.name,
+        preferences: widget.preferences,
+        reasons: [
+          if (item.matches.isNotEmpty &&
+              !item.reasons.any((reason) => reason.startsWith('Matches your')))
+            'Matches your ${item.matches.join(' and ')} ${item.matches.length == 1 ? 'interest' : 'interests'}',
+          ...item.reasons.where(
+            (reason) => !(item.context?.reasons.contains(reason) ?? false),
+          ),
+        ],
+        notes: item.context?.reasons ?? const [],
+        discovery: item.discovery,
+      ),
+    );
   }
 
   @override
@@ -233,6 +263,9 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
                         widget.onToggleSaved(item.attraction.bookmarkKey);
                       },
                       onOpen: () => widget.onOpen(item.attraction),
+                      onExplain: widget.assistant == null
+                          ? null
+                          : () => _explain(item),
                       onRemove: busy
                           ? null
                           : () => setState(() {
@@ -290,6 +323,7 @@ class _RecommendationCard extends StatelessWidget {
     required this.onSave,
     required this.onOpen,
     required this.onRemove,
+    this.onExplain,
   });
 
   final Recommendation item;
@@ -297,6 +331,7 @@ class _RecommendationCard extends StatelessWidget {
   final VoidCallback onSave;
   final VoidCallback onOpen;
   final VoidCallback? onRemove;
+  final VoidCallback? onExplain;
 
   @override
   Widget build(BuildContext context) {
@@ -447,6 +482,12 @@ class _RecommendationCard extends StatelessWidget {
                       onPressed: onOpen,
                       child: const Text('View details'),
                     ),
+                    if (onExplain case final explain?)
+                      TextButton.icon(
+                        onPressed: explain,
+                        icon: const Icon(Icons.lightbulb_outline, size: 18),
+                        label: const Text('Why this?'),
+                      ),
                     TextButton(
                       onPressed: onRemove,
                       child: const Text('Remove suggestion'),

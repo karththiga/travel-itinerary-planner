@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../features/assistant/data/assistant_repository.dart';
+import '../features/assistant/presentation/assistant_screen.dart';
 import '../features/attractions/data/attraction.dart';
 import '../features/attractions/data/attraction_repository.dart';
 import '../features/attractions/data/bookmark_repository.dart';
@@ -30,6 +32,7 @@ class SignedInShell extends StatefulWidget {
     required this.auth,
     required this.tripPlanning,
     required this.savedTrips,
+    this.assistant,
   });
 
   final AttractionRepository attractions;
@@ -37,6 +40,9 @@ class SignedInShell extends StatefulWidget {
   final AuthRepository auth;
   final TripPlanningRepository tripPlanning;
   final SavedTripRepository savedTrips;
+
+  /// Travel assistant (ASSIST-01); without it the app hides the assistant entry points.
+  final AssistantRepository? assistant;
 
   @override
   State<SignedInShell> createState() => _SignedInShellState();
@@ -162,7 +168,17 @@ class _SignedInShellState extends State<SignedInShell> {
           bookmarks: _bookmarks,
           onToggleSaved: _toggleSaved,
           onOpen: _openAttraction,
+          assistant: widget.assistant,
         ),
+      ),
+    );
+  }
+
+  void _openAssistant(AssistantRepository assistant) {
+    FocusScope.of(context).unfocus();
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => AssistantScreen(repository: assistant),
       ),
     );
   }
@@ -194,6 +210,7 @@ class _SignedInShellState extends State<SignedInShell> {
           itinerary: trip.itinerary,
           trip: trip,
           savedTrips: widget.savedTrips,
+          assistant: widget.assistant,
         ),
       ),
     );
@@ -296,6 +313,17 @@ class _SignedInShellState extends State<SignedInShell> {
         if (!didPop && _tab != _Tab.home) _goHome();
       },
       child: Scaffold(
+        floatingActionButton:
+            widget.assistant != null &&
+                (_tab == _Tab.home || _tab == _Tab.explore)
+            ? FloatingActionButton.extended(
+                heroTag: 'assistant',
+                tooltip: 'Ask the travel assistant',
+                onPressed: () => _openAssistant(widget.assistant!),
+                icon: const Icon(Icons.chat_bubble_outline),
+                label: const Text('Ask'),
+              )
+            : null,
         body: IndexedStack(
           index: _tab.index,
           children: [

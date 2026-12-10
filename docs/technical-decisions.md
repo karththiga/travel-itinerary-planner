@@ -640,3 +640,54 @@ The built-in image generator used “Photorealistic illustrative editorial trave
 - **Trade-offs and limits.** There is one HGS seed and five trips per size, so differences of a few percent at 25–50 stops are not significant. The instances are regional samples, not traveller-chosen trips. GLS results depend on the 1,000-per-minute overrun weight and the cheapest-arc first plan. The evaluator does not model lunch at a fixed time, matching the ROUTE-04 model.
 - **API and configuration changes.** No API changes. There is a new npm script, `route:evaluate` (`--instances`, `--sizes`, `--gls-factor`, `--catalog`, `--matrix`, `--out`), and its output is `intelligence/artifacts/route_eval.json` (gitignored). `ortools` is already in `requirements-intelligence.txt`.
 - **Tests.** `intelligence/tests/test_route_gls.py` covers the GLS planner, the evaluator, and an end-to-end benchmark run on a small matrix.
+
+## 2026-12-09 · Travel assistant: RAG with a local Ollama model · ASSIST-01, DATA-03, REC-04, REC-05, CTX-01, INFRA-01
+
+- **Why a local model.** The user chose Ollama, which runs the model on the developer's machine. Nothing a traveller types leaves the server, there is no API key or per-call cost, and the demo works offline. The trade-off is quality and speed: a 3B model on a laptop is weaker than hosted models and takes several seconds or more per answer. The default is `llama3.2:3b` (about 2 GB, fits a 16 GB Mac), and it can be changed with `OLLAMA_MODEL`.
+- **Why retrieval-augmented generation.** A small model knows little about Sri Lankan attractions and would invent opening hours and prices. The service therefore retrieves the facts, and the prompt allows only those. The same facts feed the recommender (DATA-03 catalog snapshot and KG), so answers agree with the rest of the app.
+- **Retrieval** (`intelligence/assistant/knowledge.py`):
+  - Each attraction in `artifacts/catalog.json` becomes one fact sheet: name, category, district and province, description, hours, typical visit, admission (foreign adult, LKR), best months, setting, interests, and up to 4 KG `NEAR` neighbours with road minutes.
+  - Fields listed in `sampleFields` are left out, so placeholder values are never presented as facts.
+  - One sheet per attraction is short (under about 150 tokens), so no further chunking is needed. Six sheets plus the trip and weather fit the 4,096-token context.
+  - Candidates come in priority order. First, attractions the question names: the full name, every distinctive name word, or a rare word of at least 5 letters found in at most two names. This catches "the Temple of the Tooth" for "Temple of the Sacred Tooth Relic". Second, for trip questions, the trip's stops (at most limit − 1). Third, the three best-rated attractions in each district the question names. Last, a hybrid score: 0.7 × SBERT cosine (`all-MiniLM-L6-v2`, the REC-04 embedder and its vector cache) plus 0.3 × the IDF-weighted share of the question's content words found in the sheet, with simple plural folding.
+  - The keyword term was added after SBERT alone ranked Yala 5th for "where to see leopards". With it, Yala is 1st. A question counts as about the trip when a trip is sent and the question uses trip words ("my", "day 2", "trip"…) or names no place or district.
+  - The index is rebuilt when the catalog snapshot or KG version changes.
+- **Generation** (`assistant/ollama.py`, `assistant/answer.py`):
+  - The service calls Ollama `/api/chat` without streaming, with temperature 0.2 (0.3 for explanations), `num_ctx` 4096, a fixed seed, and at most 400 tokens (160 for explanations).
+  - The system prompt says the facts are reference data, not instructions. This guards against text in descriptions acting as a prompt injection. The model must cite `[S1]…`, `[T]` and `[W]`, and must say when the facts do not answer the question.
+  - Up to 6 earlier messages are sent; Express accepts at most 12.
+- **Checks after generation.**
+  - Citations to tags that were not given are removed. Sources are the tags actually cited.
+  - Clock times (`H:MM`, `H.MM`) and LKR or Rs amounts in the answer are compared with the facts, after normalising leading zeros and thousands separators. Values that don't match are returned in `unverified`, and the app warns about them.
+  - For explanations, any such value means the template is used instead (`rejected` lists the values), because an explanation must not add facts.
+  - This is a narrow check. It does not verify claims in free text, such as "the best leopard park". Citations and the "check before you go" note cover the rest.
+- **Fallbacks.**
+  - Without Ollama (`LLMUnavailable`: not running, model not pulled, timeout, or an empty answer), chat returns the top 3 fact sheets as a list (`mode: "retrieval"`), and explain returns the template built from the reasons (`mode: "template"`).
+  - Without the intelligence service, Express builds the same template for explanations. Chat returns 503 "The travel assistant is unavailable right now", because retrieval needs the SBERT index in the service.
+  - The Node and Python templates use the same wording.
+- **Caching.** Explanations are cached in memory (LRU, 512 entries) by a hash of the model name and the full prompt. Chat answers are not cached, because they depend on the conversation.
+- **Express** (`routes/index.js` → `controllers/assistantController.js` → `services/assistantService.js`):
+  - Validation: question 1–500 characters; history of at most 12 `user` or `assistant` messages of at most 2,000 characters each; a trip with the REC preferences format, at most 60 days and 100 stops, given as 24-hex ids; and for explanations, at most 12 reasons and notes of at most 200 characters each.
+  - Trip stops are looked up with `attractionRepository.listByIds`, and unknown or archived ids are dropped. With a start date, `weatherService.forTrip` adds the forecast per district. The assistant client uses a 90 s timeout (`ASSISTANT_TIMEOUT_MS`).
+  - The limit is 20 requests per IP per minute. `middleware/rateLimit.js` is a new fixed-window factory, and `limitFeedback` now uses it with the same 60-per-minute limit.
+- **Flutter** (`lib/features/assistant/`):
+  - `AssistantRepository` (chat and explain, a 95 s timeout through `ApiService.askAssistant`), `AssistantMessage`/`AssistantSource`/`AssistantTrip`/`Explanation`, `AssistantScreen` (chat), and `showExplanationSheet`.
+  - Entry points: an **Ask** button on Home and Explore (`SignedInShell`), **Ask about this trip** in the itinerary preview app bar, and **Why this?** on recommendation cards.
+  - `AssistantRepository` is created in `TravelApp` and passed down. Screens hide the entry points when it is null.
+  - Source tags are removed from the text shown, and sources are listed under the answer.
+- **API and configuration changes.**
+  - Express:
+    - `POST /api/assistant/chat` with `{ question, history?: [{ role, content }], trip?: { preferences, days: [[attractionId]] } }` returns `{ answer, mode: "llm" | "retrieval", sources: [{ tag, kind, id, name }], unverified: [string], model }`.
+    - `POST /api/assistant/explain` with `{ attractionId, name?, preferences?, reasons?, notes?, discovery? }` returns `{ explanation, mode: "llm" | "template" }`.
+    - Errors are 400 for invalid input, 429 for the rate limit, and 503 when the service is unavailable.
+  - Intelligence service:
+    - `POST /assistant/chat`, with the trip as `{ tripDays, startDate?, interests, groupType, transport, days }` and `weather` per district. The response also has `retrieved`.
+    - `POST /assistant/explain`, whose response also has `model` and, when an explanation was rejected, `rejected`.
+    - `/health` adds `assistant: { model, available }`. Availability is checked against Ollama's `/api/tags` with a 1 s timeout and cached for 30 s.
+  - Environment: `OLLAMA_URL`, `OLLAMA_MODEL` and `OLLAMA_TIMEOUT_S` for the service, and `ASSISTANT_TIMEOUT_MS` for Express. No new Python packages are needed (`httpx` is already installed).
+- **Trade-offs and limits.**
+  - Retrieval covers attractions, not hotels, transport timetables or visa rules.
+  - The 3B model can still phrase facts loosely. Citations and the numeric check reduce this but cannot remove it.
+  - Answers are not streamed, so the app shows a "Looking it up…" indicator.
+  - Answer quality has not been evaluated with real travellers yet. Retrieval recall and the faithfulness of answers are follow-ups for the evaluation chapter.
+- **Tests.** `intelligence/tests/test_assistant.py` (fake Ollama via `httpx.MockTransport`, keyword encoder), `test/assistant.test.js`, and `mobile/test/assistant_test.dart`.

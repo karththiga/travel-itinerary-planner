@@ -37,6 +37,7 @@ cd backend && .venv-intelligence/bin/python -m pytest intelligence/tests
 | `POST /recommend/reload` | Load a newly trained relevance model |
 | `POST /repair/plan` | Minimum-perturbation repair of an active trip with CP-SAT (ADAPT-01) |
 | `POST /route/plan` | Multi-day itinerary planning with Hybrid Genetic Search (PyVRP): assigns stops to days and orders them (ROUTE-04) |
+| `POST /assistant/chat`, `POST /assistant/explain` | Travel assistant: retrieval-augmented answers and recommendation explanations with a local Ollama model (ASSIST-01) |
 
 ## Relevance model (REC-04)
 
@@ -82,6 +83,12 @@ After relevance, `context/stage.py` applies the rules in `context/rules.json`: g
 
 `route/hgs_planner.py` assigns an itinerary's stops to days and orders them with Hybrid Genetic Search (ROUTE-04). `route/gls_planner.py` solves the same model with OR-Tools Guided Local Search as an offline baseline; Express does not call it. Run `npm run route:evaluate` to compare HGS, GLS (at the same time as HGS and at 5× that time), and a nearest-neighbour even split on regional trips drawn from the catalog and the OSRM car matrix (ROUTE-05). The results go to `artifacts/route_eval.json`.
 
+## Travel assistant (ASSIST-01)
+
+`assistant/` answers travellers' questions and explains suggestions with retrieval-augmented generation (RAG) on a local model served by [Ollama](https://ollama.com). Retrieval turns each catalog attraction into a fact sheet and leaves out sampled placeholder values. Each sheet includes nearby places from the KG. Fact sheets are found by name, by district, and by hybrid SBERT and keyword similarity. The model must answer only from the fact sheets, the trip and the Open-Meteo forecast, and it cites them. Citations to sources it was not given are removed. Clock times and LKR amounts that are not in the facts are returned as `unverified`. An explanation that adds such values is replaced by the template.
+
+Setup (once): install Ollama, then run `ollama pull llama3.2:3b`. Ollama listens on `http://localhost:11434`. Optional settings in the service's environment: `OLLAMA_URL`, `OLLAMA_MODEL` (default `llama3.2:3b`), and `OLLAMA_TIMEOUT_S` (default 60). Express waits up to `ASSISTANT_TIMEOUT_MS` (default 90000) for assistant calls. Without Ollama, chat lists the best-matching guide entries (`mode: "retrieval"`), and explanations are built from the recommendation reasons (`mode: "template"`). `/health` reports `assistant: { model, available }`.
+
 ## Roadmap
 
 | Research gap | Package | Requirement |
@@ -93,3 +100,4 @@ After relevance, `context/stage.py` applies the rules in `context/rules.json`: g
 | 4 Contextual factors (rules, KG and conformal prediction) | `context/` | CTX-01 |
 | 5 Dynamic adaptation (CP-SAT minimum-perturbation repair) | `repair/` | ADAPT-01 |
 | Itinerary planning (HGS, with an OR-Tools GLS baseline) | `route/` | ROUTE-04, ROUTE-05 |
+| Travel assistant (RAG with a local LLM) | `assistant/` | ASSIST-01 |

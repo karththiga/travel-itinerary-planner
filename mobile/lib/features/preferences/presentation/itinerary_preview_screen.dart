@@ -5,6 +5,8 @@ import '../../bookings/presentation/booking_scope.dart';
 import '../../bookings/presentation/booking_screen.dart';
 
 import '../../../core/theme/explore_lanka_theme.dart';
+import '../../assistant/data/assistant_repository.dart';
+import '../../assistant/presentation/assistant_screen.dart';
 import '../../attractions/data/attraction.dart';
 import '../../auth/data/auth_repository.dart';
 import '../data/saved_trip_repository.dart';
@@ -30,6 +32,7 @@ class ItineraryPreviewScreen extends StatefulWidget {
     this.itinerary,
     this.trip,
     this.savedTrips,
+    this.assistant,
   });
 
   final TripPreferences preferences;
@@ -44,6 +47,9 @@ class ItineraryPreviewScreen extends StatefulWidget {
   /// A saved trip, which can be followed day by day and repaired.
   final SavedTrip? trip;
   final SavedTripRepository? savedTrips;
+
+  /// Travel assistant (ASSIST-01) for questions about this trip.
+  final AssistantRepository? assistant;
 
   @override
   State<ItineraryPreviewScreen> createState() => _ItineraryPreviewScreenState();
@@ -126,6 +132,22 @@ class _ItineraryPreviewScreenState extends State<ItineraryPreviewScreen> {
     _showDays(current.number, follow: true);
   }
 
+  void _ask(AssistantRepository assistant) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => AssistantScreen(
+          repository: assistant,
+          trip: AssistantTrip(
+            preferences: preferences,
+            days: [
+              for (final day in _days) [for (final stop in day.stops) stop.id],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final bookings = BookingScope.maybeOf(context);
@@ -136,7 +158,15 @@ class _ItineraryPreviewScreenState extends State<ItineraryPreviewScreen> {
       data: buildTripPlanningTheme(),
       child: Scaffold(
         appBar: AppBar(
-          actions: [if (onSave case final save?) _SaveTripButton(onSave: save)],
+          actions: [
+            if (widget.assistant case final assistant?)
+              IconButton(
+                tooltip: 'Ask about this trip',
+                onPressed: () => _ask(assistant),
+                icon: const Icon(Icons.chat_bubble_outline),
+              ),
+            if (onSave case final save?) _SaveTripButton(onSave: save),
+          ],
           title: const Text(
             'Your Sri Lanka Adventure',
             style: TextStyle(fontWeight: FontWeight.w700),

@@ -85,6 +85,18 @@ class ApiService {
         .timeout(const Duration(seconds: 15));
   }
 
+  /// Travel assistant calls (ASSIST-01). A local language model answers them, which can take much
+  /// longer than other requests.
+  Future<http.Response> askAssistant(String action, Map<String, Object?> body) {
+    return _client
+        .post(
+          Uri.parse('$apiBaseUrl/api/assistant/$action'),
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode(body),
+        )
+        .timeout(const Duration(seconds: 95));
+  }
+
   Future<http.Response> fetchAttractions() {
     return _client.get(Uri.parse('$apiBaseUrl/api/attractions'));
   }

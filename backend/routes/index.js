@@ -9,6 +9,8 @@ const intelligence = require('../controllers/intelligenceController');
 const feedback = require('../controllers/feedbackController');
 const itineraries = require('../controllers/itineraryController');
 const limitFeedback = require('../middleware/limitFeedback');
+const assistant = require('../controllers/assistantController');
+const rateLimit = require('../middleware/rateLimit');
 
 const router = express.Router();
 
@@ -25,5 +27,9 @@ router.post('/itineraries', itineraries.plan, itineraries.handleError);
 router.post('/road-route', travelTimes.roadRoute, travelTimes.handleError);
 router.post('/travel-times', travelTimes.matrix, travelTimes.handleError);
 router.get('/intelligence/status', intelligence.status);
+// A local model answers each request, so one client gets at most 20 per minute.
+const limitAssistant = rateLimit(20);
+router.post('/assistant/chat', limitAssistant, assistant.chat, assistant.handleError);
+router.post('/assistant/explain', limitAssistant, assistant.explain, assistant.handleError);
 
 module.exports = router;

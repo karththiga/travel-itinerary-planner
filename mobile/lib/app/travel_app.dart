@@ -5,6 +5,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 
 import '../core/network/api_service.dart';
+import '../features/assistant/data/assistant_repository.dart';
 import '../features/auth/presentation/session_restore_error_screen.dart';
 import '../features/attractions/data/attraction_repository.dart';
 import '../features/attractions/data/bookmark_repository.dart';
@@ -35,6 +36,7 @@ class _TravelAppState extends State<TravelApp> {
   late final TripPlanningRepository _tripPlanning;
   late final SavedTripRepository _savedTrips;
   late final BookingRepository _bookings;
+  late final AssistantRepository _assistant;
 
   late final Timer _splashTimer;
   bool _showSplash = true;
@@ -55,6 +57,7 @@ class _TravelAppState extends State<TravelApp> {
     _tripPlanning = TripPlanningRepository(api);
     _savedTrips = SavedTripRepository(_auth);
     _bookings = BookingRepository(_auth);
+    _assistant = AssistantRepository(api);
     unawaited(_restoreSession());
   }
 
@@ -111,6 +114,7 @@ class _TravelAppState extends State<TravelApp> {
                   auth: _auth,
                   tripPlanning: _tripPlanning,
                   savedTrips: _savedTrips,
+                  assistant: _assistant,
                 )
               : AuthScreen(repository: _auth),
         );

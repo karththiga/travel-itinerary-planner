@@ -401,3 +401,25 @@ Acceptance checks cover profile persistence, password confirmation, legacy login
   - Evaluator: waiting for an opening, lateness carried on to later visits, and a long day counted once.
   - Benchmark: runs end to end on a small matrix, covers every method and scenario, and checks that each plan visits every stop exactly once.
 - **Results (2026-12-09).** See the technical decisions. With comfortable days, HGS travels as little as or less than GLS on every trip size, and at 100 stops GLS needs about five times the time to come close. With overfull days, HGS travels less but leaves more overrun minutes than GLS, because the two solvers measure lateness differently.
+
+## ASSIST-01 Travel assistant with retrieval-augmented generation
+
+- **What it is.** Travellers can ask questions about places in Sri Lanka and about their own trip, and can ask why a place was suggested. Answers are written by a language model that runs locally (Ollama). The model uses only facts the app retrieves from the ExploreLanka guide: the attraction catalog and the tourism knowledge graph (DATA-03), the traveller's trip, and the Open-Meteo forecast for the trip dates (CTX-01).
+- **Chat.**
+  - It opens from an **Ask** button on Home and Explore (about Sri Lanka in general) and from **Ask about this trip** on the itinerary preview (new or saved trips). With a trip, the assistant knows the days and their stops, the preferences, and the forecast when the trip has a start date within 16 days.
+  - Questions have at most 500 characters. The last 6 messages are sent with each question, so follow-ups make sense.
+  - Each answer lists its sources (attractions, "Your trip", "Weather forecast (Open-Meteo)"). The model must say when the guide does not answer a question. It never invents hours, prices, distances or weather.
+  - Times and LKR amounts in an answer that the guide does not contain are shown as "Not in the guide, check before you go: …".
+  - Sampled placeholder values (DATA-02) are never given to the model.
+  - Without the model, the assistant lists the best-matching guide entries with their location, hours and entry fee, labelled "Offline answer from the guide". Without the intelligence service, chat reports that the assistant is unavailable.
+- **Explanations.**
+  - Each recommendation card has **Why this?**, which opens a sheet with 2–3 sentences built from the recommendation's reasons (REC-04 interest match and similar places), the lesser-known flag (REC-05), and the context notes (CTX-01).
+  - An AI-written explanation is labelled as such. If it adds a time or price that is not in the facts, or the model or service is unavailable, a sentence built from the reasons is shown instead.
+  - Explanations are cached, so the same suggestion is explained once.
+- **Limits.** Each client may make at most 20 assistant requests per minute. The assistant does not book anything or ask for personal details. Answers are in English. The screen notes that answers are AI-generated and should be checked.
+- **Acceptance checks:**
+  - Retrieval: names (including a rare word such as "Tooth"), districts, topics such as "leopards", and trip stops for trip questions. Sampled values are left out of fact sheets, and nearby places are included.
+  - Chat: citations kept or removed, unverified values flagged, history and facts sent to the model, trip days and weather included, the offline retrieval answer, and input validation.
+  - Explanations: model text, caching, rejection of added values, and the template when the model or service is unavailable.
+  - Express: input validation, the trip's known stops and forecast sent to the service, an unavailable service reported as 503, unexpected errors not hidden, the explanation fallback, and the rate limit.
+  - App: requests with recent history and the trip, source and warning display, the offline and error labels, and the explanation sheet.
