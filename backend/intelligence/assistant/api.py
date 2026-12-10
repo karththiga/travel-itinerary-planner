@@ -103,28 +103,36 @@ def _index() -> Knowledge:
     return _state["knowledge"] if _state.get("pinned") else knowledge()
 
 
-@router.post("/chat")
-def chat(body: ChatIn) -> dict:
-    index = _index()
-    trip = body.trip.model_dump() if body.trip else None
-    named, districts = index.named(body.question), index.districts_in(body.question)
+def respond(index: Knowledge, client: OllamaClient, question: str, history: list[dict] | None = None,
+            trip: dict | None = None, weather: dict | None = None) -> tuple[dict, str | None]:
+    """One chat turn: retrieve, ask the model, check. Returns the response and the model's raw text
+    (None when the model was unavailable); the evaluation (assistant/evaluate.py) uses both."""
+    history = history or []
+    named, districts = index.named(question), index.districts_in(question)
     trip_ids = list(dict.fromkeys(attraction for day in (trip or {}).get("days", []) for attraction in day))
-    history = [m.model_dump() for m in body.history]
-    documents = index.retrieve(body.question, trip_ids=trip_ids,
-                               about_trip=compose.about_trip(body.question, trip, named, districts), history=history)
+    documents = index.retrieve(question, trip_ids=trip_ids,
+                               about_trip=compose.about_trip(question, trip, named, districts), history=history)
     names = {document.id: document.name for document in index.documents}
     trip_text = compose.trip_block(trip, names)
-    weather_text = compose.weather_block({d: [day.model_dump() for day in days] for d, days in (body.weather or {}).items()})
+    weather_text = compose.weather_block(weather)
     facts = compose.facts_text(documents, trip_text, weather_text)
-    client = llm()
+    raw = None
     try:
-        raw = client.chat(compose.chat_messages(body.question, history, facts))
+        raw = client.chat(compose.chat_messages(question, history, facts))
         text, sources = compose.cite(raw, documents, bool(trip_text), bool(weather_text))
-        typed = "\n".join([body.question, *(m["content"] for m in history if m["role"] == "user")])
+        typed = "\n".join([question, *(m["content"] for m in history if m["role"] == "user")])
         result = compose.Answer(text, "llm", sources, compose.unverified(text, facts, typed), client.model)
     except LLMUnavailable:
         result = compose.retrieval_answer(documents)
-    return {**asdict(result), "retrieved": [document.id for document in documents]}
+    return {**asdict(result), "retrieved": [document.id for document in documents]}, raw
+
+
+@router.post("/chat")
+def chat(body: ChatIn) -> dict:
+    weather = {d: [day.model_dump() for day in days] for d, days in (body.weather or {}).items()}
+    result, _ = respond(_index(), llm(), body.question, [m.model_dump() for m in body.history],
+                        body.trip.model_dump() if body.trip else None, weather)
+    return result
 
 
 @router.post("/explain")

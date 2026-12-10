@@ -426,3 +426,46 @@ Acceptance checks cover profile persistence, password confirmation, legacy login
   - Explanations: model text, caching, rejection of added values, and the template when the model or service is unavailable.
   - Express: input validation, the trip's known stops and forecast sent to the service, an unavailable service reported as 503, unexpected errors not hidden, the explanation fallback, and the rate limit.
   - App: requests with recent history and the trip, source and warning display, the offline and error labels, and the explanation sheet.
+
+## ASSIST-02 Travel assistant evaluation: retrieval recall and faithfulness
+
+- **What it is.** An offline evaluation of the ASSIST-01 assistant for the evaluation chapter. It measures how often retrieval finds the right attractions, and how often the model's answers stay within the retrieved facts. The app and Express do not change.
+- **Test questions.**
+  - **Catalog-derived** (no hand labels; every expected attraction is a catalog field), 20 per template, drawn with a fixed seed:
+    - named attraction;
+    - district and interest (pairs with at least 2 attractions);
+    - interest only (8, one per interest);
+    - follow-up after an exchange naming two attractions;
+    - 2-day trips of 3–4 stops.
+  - **Hand-written** (`backend/data/evaluation/assistant_paraphrases.csv`): 18 paraphrases and nicknames ("Lion Rock", "World's End"), 4 follow-ups, and 6 unanswerable questions (hotels, visas, trains, fares, exchange rates, phone numbers). These are drafts, and the `status` column records the user's review.
+- **Retrieval measures.**
+  - At k = 6, the production limit: hit@k, recall@k (found ÷ min(expected, k)), precision@k and MRR, with 95% bootstrap intervals for production retrieval.
+  - Compared variants: SBERT only, keywords only, hybrid, production, and production without the conversation history.
+- **Faithfulness measures.** The local model answers every hand-written question and 40 catalog questions through the production chat path. Each answer is checked automatically:
+  - valid citations and answers with at least one citation;
+  - times, prices and place names not in the facts (ASSIST-01 check);
+  - a district or province that contradicts the attraction's fact sheet;
+  - whether an expected attraction is mentioned;
+  - abstention on unanswerable questions, and false abstention on answerable ones.
+- **Human rating.**
+  - The answers, their fact sheets and the automatic flags are written to `backend/data/evaluation/assistant_faithfulness_sheet.csv`. One or two raters mark each answer Supported, Partly or Unsupported. A sheet with ratings is never overwritten.
+  - `--score-sheet` reports the rating shares, the agreement and Cohen's kappa between raters, and the precision and recall of the automatic flag against the human judgement (problem = any rater not Supported).
+- **Usage.**
+  - `npm run assistant:evaluate` (options: `--per-type`, `--answers`, `--seed`, `--no-llm`) writes `intelligence/artifacts/assistant_eval.json` and the sheet. It needs Ollama for the faithfulness part; `--no-llm` runs retrieval only.
+  - After rating: `npm run assistant:evaluate -- --score-sheet data/evaluation/assistant_faithfulness_sheet.csv`.
+- **Acceptance checks:**
+  - Metrics: hit, recall capped by k, precision, reciprocal rank.
+  - Catalog questions take their expected attractions from catalog fields.
+  - Follow-up retrieval uses the history.
+  - Location check: ignores district words inside attraction names, ignores corrections ("not in Puttalam"), and flags a wrong district or province.
+  - Abstention phrases are recognised.
+  - Sheet scoring: rates, agreement and flag precision/recall.
+  - A rated sheet is never overwritten.
+- **Retrieval changes it led to** (ASSIST-01, see the technical decisions):
+  - A district question with a topic ("temples in Ratnapura") ranks that district's attractions by similarity to the topic, up to 6. Without a topic ("What is in Kandy?"), the district's 3 best-rated attractions are still used.
+  - A district name alone, or an interest word such as "historical", "cultural" or "nature", no longer names an attraction ("Kandy" is not "Kandy Lake"). A fully written name still does.
+- **Results (2026-12-10, after those changes, `llama3.2:3b`).** See the technical decisions.
+  - On catalog questions, production retrieval reaches recall@6 0.934 (95% CI 0.898–0.968) and MRR 0.967, against 0.455 and 0.502 for hybrid similarity alone.
+  - Of 68 answers, 1 (1.5%) was auto-flagged, and 5 of 6 unanswerable questions were declined.
+  - Human ratings are pending.
+

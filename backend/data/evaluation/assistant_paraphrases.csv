@@ -1,0 +1,29 @@
+id,type,question,history_user,history_assistant,expected,status,notes
+P01,paraphrase,Is the Temple of the Tooth worth visiting?,,,Temple of the Sacred Tooth Relic,draft,common short name
+P02,paraphrase,How much does it cost to climb Lion Rock?,,,Sigiriya The Ancient Rock Fortress,draft,nickname not in the catalog name
+P03,paraphrase,Tell me about the old Dutch fort in Galle.,,,Galle Fort,draft,
+P04,paraphrase,Where is the famous railway bridge near Ella?,,,"Nine Arches Bridge, Ella",draft,
+P05,paraphrase,Where can I go whale watching?,,,"Mirissa Whale Watching|Whale Watching, Trincomalee",draft,
+P06,paraphrase,Where can I see baby elephants being fed?,,,Pinnawala Elephant Orphanage,draft,
+P07,paraphrase,Which park has large elephant gatherings in the dry season?,,,Minneriya National Park,draft,
+P08,paraphrase,Where is World's End?,,,Horton Plains National Park,draft,landmark inside the park
+P09,paraphrase,Which ancient cave temple has Buddha statues and paintings?,,,Dambulla Cave Temple,draft,
+P10,paraphrase,Is there an easy sunrise hike near Ella?,,,Little Adam's Peak|Ella Rock,draft,
+P11,paraphrase,Where can I surf on the east coast?,,,Arugam Bay Beach,draft,
+P12,paraphrase,Where can I snorkel off Trincomalee?,,,Pigeon Island National Park,draft,
+P13,paraphrase,What is the sacred Bodhi tree in Anuradhapura?,,,Jaya Sri Maha Bodhi,draft,
+P14,paraphrase,Which Hindu temple in Jaffna is the most famous?,,,Nallur Kandaswamy Temple,draft,
+P15,paraphrase,Where can I see dolphins?,,,"Dolphin Watching, Kalpitiya",draft,
+P16,paraphrase,Where can I walk through a rainforest?,,,Sinharaja Forest Reserve,draft,
+P17,paraphrase,Which tea factory can I tour near Nuwara Eliya?,,,Pedro Tea Factory|Damro Labookellie Tea Centre and Tea Garden|Bluefield Tea Gardens,draft,
+P18,paraphrase,Where is Lipton's viewpoint?,,,Lipton's Seat,draft,
+F01,follow-up,Which one is closer to Colombo?,Where can I see leopards?,You can see leopards at Yala National Park (Block 1) [S1] and Wilpattu National Park [S2].,Yala National Park (Block 1)|Wilpattu National Park,draft,
+F02,follow-up,Which of those is calmer for swimming?,What beaches are there near Galle?,Unawatuna Beach [S1] and Hikkaduwa Beach [S2] are popular beaches near Galle.,Unawatuna Beach|Hikkaduwa Beach,draft,
+F03,follow-up,How long should I spend there?,Tell me about Sigiriya.,Sigiriya The Ancient Rock Fortress [S1] is an ancient rock fortress in Matale District.,Sigiriya The Ancient Rock Fortress,draft,
+F04,follow-up,What else is there nearby?,Where is the Temple of the Sacred Tooth Relic?,It is in Kandy District [S1].,Temple of the Sacred Tooth Relic,draft,only the anchor is expected
+U01,unanswerable,Which hotels are good in Mirissa?,,,,draft,hotels are not in the guide
+U02,unanswerable,Do I need a visa to visit Sri Lanka?,,,,draft,
+U03,unanswerable,What time does the train from Kandy to Ella leave?,,,,draft,
+U04,unanswerable,How much is a tuk-tuk from the airport to Colombo?,,,,draft,
+U05,unanswerable,What is the exchange rate for US dollars?,,,,draft,
+U06,unanswerable,What is the phone number of the Yala park office?,,,,draft,

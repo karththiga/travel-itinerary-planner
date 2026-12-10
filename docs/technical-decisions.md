@@ -713,3 +713,70 @@ Follows the 2026-12-09 ASSIST-01 entry, after the first live test with Ollama an
 - **No API or configuration change.** `unverified` can now contain place names as well as times and amounts. The app already shows its items as text.
 - **Tests.** Three new tests in `intelligence/tests/test_assistant.py`: follow-up retrieval, place flags in chat, and the rules for openers and typed names.
 
+## 2026-12-10 · Travel assistant evaluation: retrieval recall and faithfulness · ASSIST-02, ASSIST-01
+
+- **Test set: why catalog-derived.** The user chose questions generated from catalog fields over hand-labelled ones, in line with the rule that labels are not invented. Every expected attraction is a catalog fact: its name, or its district plus interest. The hand-written paraphrase file is the only manual part; it is small, its expected names are checked against the catalog, and it is reported separately so it cannot inflate the catalog numbers.
+  - Known bias: the follow-up and trip questions are partly circular, because the expected attractions are exactly those in the history or trip that the production rules carry forward. Their scores test that the rules fire. Usefulness is measured by the hand-written follow-ups and the answers.
+  - Interest-only questions expect up to 162 attractions, so recall@6 is capped by k and precision@6 is the meaningful number there.
+- **Retrieval variants.** `Knowledge.similar` gained a `lexical_weight` argument: 0 is SBERT only, 1 is keywords only, and the default 0.3 is the hybrid. `full` is `Knowledge.retrieve`, and `full-no-history` drops the conversation.
+- **Production chat path.** `api.respond()` was extracted from the `/assistant/chat` route, so the evaluation runs exactly what the app runs, and also sees the model's raw text before citation cleaning (for invalid-citation counts). The route's behaviour is unchanged.
+- **Automatic checks** (`assistant/evaluate.py`):
+  - Citations, unverified values and place names come from ASSIST-01.
+  - The location check looks at sentences naming exactly one retrieved attraction. It removes every catalog name, including names without their bracketed suffix, before looking for districts. It skips sentences naming another attraction or containing a negation. It flags a district or province that differs from the fact sheet.
+  - A missing citation is reported, but does not flag an answer on its own.
+  - The first run flagged 32% of answers. Spot-checking showed most of these were correct answers without citations, plus three location false positives: "Kandy Cultural Centre" read as a claim about Kandy, and two corrections ("…is in Badulla, not Puttalam"). These cases were fixed and covered by tests before the reported run.
+  - The checks are a screen, not a verdict. The human sheet measures their precision and recall.
+- **Results** (2026-12-10, seed 2026, k = 6, 353 attractions, `llama3.2:3b`, median 2.9 s per answer):
+
+  | Retrieval, catalog questions (n = 88) | hit@6 | recall@6 | precision@6 | MRR |
+  |---|---|---|---|---|
+  | SBERT only | 0.534 | 0.420 | 0.169 | 0.432 |
+  | Keywords only | 0.477 | 0.372 | 0.152 | 0.309 |
+  | Hybrid | 0.545 | 0.455 | 0.186 | 0.502 |
+  | Production (`retrieve`) | 0.989 | 0.887 (CI 0.839–0.933) | 0.379 | 0.883 |
+  | Production without history | 0.761 | 0.660 | 0.303 | 0.655 |
+
+  - Hand-written paraphrases (n = 18): recall@6 0.926, against 0.944 for hybrid alone. MRR is 0.715, against 0.889 for hybrid alone.
+  - Hand-written follow-ups: recall 1.0 with history, 0.125 without.
+  - **Finding: the district rule lowers ranking quality.** For district plus interest questions, production MRR is 0.484 and recall 0.637, against 0.818 and 0.742 for hybrid alone. The rule adds the district's three best-rated attractions before the topic match, whatever the interest (for example, "temples in Ratnapura" gets the museum and gem tour). Ranking a district's attractions by hybrid similarity to the question, rather than by rating, is a candidate fix.
+  - **Finding: district words count as name words.** A rare word such as "Kandy" or "Colombo" makes `named()` match attractions like "Kandy Lake". This puts them ahead of the intended place in follow-ups such as F04.
+  - **Faithfulness, automatic** (68 answers): 3 auto-flagged (4.4%). The three were invented visa rules (U02), and "Historical Mansion Museum" twice: the model corrected the catalog's spelling "Meseum", so this is a catalog typo, not a hallucination. Other results:
+    - no invalid citations;
+    - 64.5% of answerable answers cite a source (25% for trip questions);
+    - an expected attraction is mentioned in 79%;
+    - 5 of 6 unanswerable questions declined;
+    - false abstention 6.5%, concentrated in follow-ups (25%: "Which one should I visit first?" got "I do not have that information").
+  - **Run-to-run variation.** Ollama answers are not fully repeatable even with a fixed seed. Matara Bodhiya was placed in Kalutara District in one run and correctly in the next. Repeated runs, or human rating of one fixed sheet, are needed before quoting a rate.
+- **Not done yet.** Human ratings, a second rater for kappa, and a comparison with a larger model (`OLLAMA_MODEL=llama3.1:8b`).
+- **Files.** `intelligence/assistant/evaluate.py`, `intelligence/tests/test_assistant_evaluate.py`, `data/evaluation/assistant_paraphrases.csv`, `data/evaluation/assistant_faithfulness_sheet.csv` (generated), and the `assistant:evaluate` npm script.
+
+## 2026-12-10 · Retrieval fixes from the assistant evaluation · ASSIST-01, ASSIST-02
+
+Follows the ASSIST-02 entry above, which found two retrieval problems. Both are fixed in `assistant/knowledge.py`, and the evaluation was run again.
+
+- **District questions with a topic.**
+  - Before, a named district added its three best-rated attractions, whatever the question asked.
+  - Now, when the question has topic words besides the district and stop words, the district's attractions are ordered by the hybrid score of the question (the follow-up query for follow-ups), up to `DISTRICT_TOPIC_LIMIT` = 6.
+  - Questions with no topic ("What is in Kandy?") keep the 3 best-rated attractions (`DISTRICT_LIMIT`).
+  - 6 was chosen over 3 by the evaluation: district plus interest recall@6 0.858 against 0.767, with the same MRR. The district is a hard constraint the traveller stated, so filling the list from it beats out-of-district topic matches.
+- **What counts as naming an attraction.**
+  - `named()` no longer matches through district words. A name word that is also a word of a district in the question ("Kandy", "Colombo") does not identify an attraction, unless the full name is written ("Kandy Lake").
+  - Interest and kind-of-place words were added to `GENERIC`: historical, cultural, nature, religious, wildlife, heritage, ancient, sacred, Buddhist, viewpoint, centre and similar. They had acted as rare name words, so "historical sites" retrieved "Historical Mansion Meseum" first, "cultural attractions" retrieved "Kandy Cultural Centre", and "nature spots" retrieved "Kombukara Nature Pool".
+  - The follow-up rule's own district stripping (2026-12-10 entry) is kept. It is now redundant but harmless.
+- **Results after the fixes** (same seed and questions):
+
+  | Production retrieval | Before | After |
+  |---|---|---|
+  | Catalog questions: recall@6 / MRR | 0.887 / 0.883 | 0.934 (CI 0.898–0.968) / 0.967 |
+  | District + interest: recall@6 / MRR | 0.637 / 0.484 | 0.858 / 0.879 (hybrid alone: 0.742 / 0.818) |
+  | Hand-written paraphrases: recall@6 / MRR | 0.926 / 0.715 | 0.944 / 0.833 (hybrid alone: 0.944 / 0.889) |
+  | Hand-written follow-ups: MRR | 0.708 | 1.0 |
+
+  - Faithfulness (68 answers, median 3.6 s per answer): only U02, the invented visa rules, was auto-flagged (1.5%). The "Historical Mansion Museum" flags disappeared, because that museum is no longer retrieved for general history questions.
+  - Other answer measures: answerable answers citing a source 69.4%; an expected attraction mentioned 74.2%; false abstention 4.8%, of which follow-ups 16.7%; 5 of 6 unanswerable questions declined.
+- **Remaining gaps.**
+  - Paraphrase MRR is still below hybrid alone. Words such as "Ella" or "Dutch" name an attraction ("Ella Rock", "Dutch Museum") ahead of the intended one ("Nine Arches Bridge, Ella", "Galle Fort").
+  - Semantic paraphrases without shared words also miss ("large elephant gatherings" should find Minneriya).
+  - These are left for now: the name rules give the large gains for named and follow-up questions.
+- **Tests.** Three new tests in `intelligence/tests/test_assistant.py`: a district alone is not a name, topic words are not names, and a district question with a topic is ranked by topic.
+

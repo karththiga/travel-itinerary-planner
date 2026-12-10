@@ -193,3 +193,25 @@ def test_unknown_places_ignore_sentence_openers_and_names_the_traveller_typed():
     assert compose.unknown_places("Try Gregory Lake Tea Estate in March.", facts) == ["Gregory Lake Tea Estate"]
     assert compose.unverified("Temple of the Tooth is not in my guide.", facts, "Temple of the Tooth?") == []
     assert compose.unverified("Temple of the Tooth is in Kandy.", facts) == ["Temple of the Tooth"]
+
+
+def test_a_district_name_alone_does_not_name_an_attraction():
+    catalog = CATALOG + [{"id": "lake", "name": "Kandy Lake", "category": "Nature", "district": "Kandy",
+                          "province": "Central Province", "description": "Lake in the town centre.",
+                          "interests": ["Nature"], "avgRating": 4.9}]
+    index = Knowledge(catalog, Embedder("test", encoder=KeywordEncoder()))
+    assert index.named("It is in Kandy District.") == [], "Kandy is the district here"
+    assert index.named("Is Kandy Lake worth a walk?") == ["lake"], "the full name still names it"
+
+
+def test_topic_words_do_not_name_an_attraction():
+    catalog = CATALOG + [{"id": "mansion", "name": "Historical Mansion Museum", "category": "Museum",
+                          "district": "Galle", "province": "Southern Province", "interests": ["History"]}]
+    index = Knowledge(catalog, Embedder("test", encoder=KeywordEncoder()))
+    assert index.named("Which historical sites can I visit in Kandy?") == []
+
+
+def test_a_district_question_with_a_topic_ranks_the_district_by_topic(index):
+    # Royal Botanical Gardens is rated below the Temple of the Tooth, but it matches "gardens".
+    assert index.retrieve("Which gardens with orchids can I visit in Kandy?", limit=2)[0].id == "gardens"
+    assert index.retrieve("What can I do in Kandy?", limit=2)[0].id == "tooth", "no topic: best-rated first"

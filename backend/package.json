@@ -14,7 +14,8 @@
     "reviews:convert": "node scripts/convertReviews.js",
     "ranking:evaluate": ".venv-intelligence/bin/python -m intelligence.ranking.evaluate",
     "conformal:evaluate": ".venv-intelligence/bin/python -m intelligence.context.evaluate_conformal",
-    "route:evaluate": ".venv-intelligence/bin/python -m intelligence.route.evaluate"
+    "route:evaluate": ".venv-intelligence/bin/python -m intelligence.route.evaluate",
+    "assistant:evaluate": ".venv-intelligence/bin/python -m intelligence.assistant.evaluate"
   },
   "keywords": [],
   "author": "",

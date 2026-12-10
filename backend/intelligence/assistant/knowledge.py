@@ -33,7 +33,8 @@ from ..kg import graph as kg
 MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September",
           "October", "November", "December"]
 NEARBY_LIMIT = 4
-DISTRICT_LIMIT = 3
+DISTRICT_LIMIT = 3  # a district's best-rated attractions when the question has no topic ("What is in Kandy?")
+DISTRICT_TOPIC_LIMIT = 6  # a district's attractions closest to the topic ("temples in Ratnapura"); 6 beat 3 in ASSIST-02
 LEXICAL_WEIGHT = 0.3
 RARE_NAME_WORD = 2  # a name word in at most this many names identifies the attraction
 HISTORY_TURNS = 4  # recent messages searched for the places a follow-up question refers to
@@ -46,7 +47,12 @@ STOPWORDS = {"what", "when", "where", "which", "who", "how", "the", "and", "for"
              "it", "do", "go", "see", "any", "some", "place", "places", "i", "we", "my", "me", "on", "at"}
 # Words that make a name match too loose on their own ("Beach" in "Which beach is best?").
 GENERIC = {"beach", "temple", "fort", "falls", "park", "lake", "museum", "garden", "gardens", "rock",
-           "national", "the", "of", "sri", "lanka", "island", "bay", "hill", "kovil", "church", "mosque"}
+           "national", "the", "of", "sri", "lanka", "island", "bay", "hill", "kovil", "church", "mosque",
+           # Interest and kind-of-place words: "historical sites" asks for a topic, not for the
+           # "Historical Mansion Museum" (found by the ASSIST-02 evaluation).
+           "historical", "history", "cultural", "culture", "nature", "natural", "religious", "wildlife",
+           "adventure", "heritage", "ancient", "sacred", "buddhist", "hindu", "scenic", "viewpoint", "view",
+           "food", "spots", "sites", "attractions", "centre", "center"}
 
 
 @dataclass(frozen=True)
@@ -147,14 +153,18 @@ class Knowledge:
         return cls(records, embedder, graph)
 
     def named(self, question: str) -> list[str]:
-        """Attractions the question names (see the module notes), best match first."""
+        """Attractions the question names (see the module notes), best match first. A district's name
+        alone does not name an attraction: "Kandy" is the district, not "Kandy Lake", unless the
+        full name is written."""
         lower, words = question.lower(), _tokens(question)
+        district_words = {word for district in self.districts_in(question) for word in _tokens(district)}
         hits = []
         for document in self.documents:
             distinctive = self._name_tokens[document.id]
             shared = distinctive & words
-            if (document.name.lower() in lower or (distinctive and distinctive <= words)
-                    or shared & self._rare_name_words):
+            own = distinctive - district_words
+            if (document.name.lower() in lower or (own and distinctive <= words)
+                    or (shared - district_words) & self._rare_name_words):
                 coverage = len(shared) / len(distinctive) if distinctive else 1.0
                 hits.append((-(document.name.lower() in lower), -coverage, -document.rating, document.name, document.id))
         return [hit[-1] for hit in sorted(hits)]
@@ -182,18 +192,31 @@ class Knowledge:
         words = _tokens(question)
         return [district for district in self.districts if _tokens(district) <= words]
 
-    def similar(self, question: str, limit: int) -> list[tuple[str, float]]:
-        if self.vectors is None or not len(self.vectors):
+    def similar(self, question: str, limit: int, lexical_weight: float = LEXICAL_WEIGHT) -> list[tuple[str, float]]:
+        """Hybrid topic score; ``lexical_weight`` 0 is SBERT only and 1 keywords only (evaluation ablation)."""
+        scores = self._scores(question, lexical_weight)
+        if scores is None:
             return []
+        order = np.argsort(-scores, kind="stable")[:limit]
+        return [(self.documents[i].id, float(scores[i])) for i in order]
+
+    def _scores(self, question: str, lexical_weight: float = LEXICAL_WEIGHT):
+        if self.vectors is None or not len(self.vectors):
+            return None
         query = self.embedder.embed([question])[0]
         scores = self.vectors @ query
         words = {_stem(word) for word in _tokens(question) if word not in STOPWORDS and len(word) > 2}
         weight = sum(self._idf.get(word, 0.0) for word in words)
         if weight:
             lexical = np.array([sum(self._idf[w] for w in words & tokens) / weight for tokens in self._doc_tokens])
-            scores = (1 - LEXICAL_WEIGHT) * scores + LEXICAL_WEIGHT * lexical
-        order = np.argsort(-scores, kind="stable")[:limit]
-        return [(self.documents[i].id, float(scores[i])) for i in order]
+            scores = (1 - lexical_weight) * scores + lexical_weight * lexical
+        return scores
+
+    def _has_topic(self, question: str, districts: list[str]) -> bool:
+        """Whether the question asks for something beyond the district ("temples", "leopards")."""
+        district_words = {_stem(word) for district in districts for word in _tokens(district)}
+        return any(word not in STOPWORDS and len(word) > 2 and _stem(word) not in district_words
+                   and not FOLLOW_UP.fullmatch(word) for word in _tokens(question))
 
     def retrieve(self, question: str, limit: int = 6, trip_ids: list[str] | None = None,
                  about_trip: bool = False, history: list[dict] | None = None) -> list[Document]:
@@ -217,8 +240,15 @@ class Knowledge:
             query = f"{asked[-1]} {question}" if asked else question
         if about_trip and trip_ids:
             add(trip_ids, cap=max(len(chosen), limit - 1))
-        for district in self.districts_in(question):
-            best = sorted((d for d in self.documents if d.district == district), key=lambda d: (-d.rating, d.name))
-            add([d.id for d in best[:DISTRICT_LIMIT]])
+        districts = self.districts_in(question)
+        scores = self._scores(query) if districts and self._has_topic(question, districts) else None
+        position = {document.id: i for i, document in enumerate(self.documents)}
+        for district in districts:
+            members = [d for d in self.documents if d.district == district]
+            if scores is not None:  # the topic decides which of the district's attractions come first
+                best = sorted(members, key=lambda d: (-scores[position[d.id]], -d.rating, d.name))[:DISTRICT_TOPIC_LIMIT]
+            else:
+                best = sorted(members, key=lambda d: (-d.rating, d.name))[:DISTRICT_LIMIT]
+            add([d.id for d in best])
         add([attraction for attraction, _ in self.similar(query, limit * 2)])
         return [self.by_id[attraction] for attraction in chosen]

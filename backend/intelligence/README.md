@@ -85,9 +85,11 @@ After relevance, `context/stage.py` applies the rules in `context/rules.json`: g
 
 ## Travel assistant (ASSIST-01)
 
-`assistant/` answers travellers' questions and explains suggestions with retrieval-augmented generation (RAG) on a local model served by [Ollama](https://ollama.com). Retrieval turns each catalog attraction into a fact sheet and leaves out sampled placeholder values. Each sheet includes nearby places from the KG. Fact sheets are found by name, by district, and by hybrid SBERT and keyword similarity. The model must answer only from the fact sheets, the trip and the Open-Meteo forecast, and it cites them. Citations to sources it was not given are removed. Clock times and LKR amounts that are not in the facts are returned as `unverified`. An explanation that adds such values is replaced by the template.
+`assistant/` answers travellers' questions and explains suggestions with retrieval-augmented generation (RAG) on a local model served by [Ollama](https://ollama.com). Retrieval turns each catalog attraction into a fact sheet and leaves out sampled placeholder values. Each sheet includes nearby places from the KG. Fact sheets are found by name, by district, and by hybrid SBERT and keyword similarity. The model must answer only from the fact sheets, the trip and the Open-Meteo forecast, and it cites them. Citations to sources it was not given are removed. Clock times, LKR amounts and place names that are not in the facts are returned as `unverified`. Follow-up questions ("Which of those…?") also retrieve the places the last 4 messages named. An explanation that adds such values is replaced by the template.
 
 Setup (once): install Ollama, then run `ollama pull llama3.2:3b`. Ollama listens on `http://localhost:11434`. Optional settings in the service's environment: `OLLAMA_URL`, `OLLAMA_MODEL` (default `llama3.2:3b`), and `OLLAMA_TIMEOUT_S` (default 60). Express waits up to `ASSISTANT_TIMEOUT_MS` (default 90000) for assistant calls. Without Ollama, chat lists the best-matching guide entries (`mode: "retrieval"`), and explanations are built from the recommendation reasons (`mode: "template"`). `/health` reports `assistant: { model, available }`.
+
+Run `npm run assistant:evaluate` to measure retrieval recall and answer faithfulness (ASSIST-02). It generates test questions from the catalog, whose expected attractions are catalog facts, and reads the hand-written questions in `data/evaluation/assistant_paraphrases.csv`. It compares retrieval variants (SBERT, keyword, hybrid, production, and production without history) at k = 6, then asks the live model a stratified sample and checks every answer automatically. The results go to `artifacts/assistant_eval.json`. The answers go to `data/evaluation/assistant_faithfulness_sheet.csv` for human rating (`rater_1`, `rater_2`: Supported, Partly or Unsupported). After rating, run `npm run assistant:evaluate -- --score-sheet data/evaluation/assistant_faithfulness_sheet.csv`. `--no-llm` runs retrieval only, in seconds.
 
 ## Roadmap
 
@@ -101,3 +103,4 @@ Setup (once): install Ollama, then run `ollama pull llama3.2:3b`. Ollama listens
 | 5 Dynamic adaptation (CP-SAT minimum-perturbation repair) | `repair/` | ADAPT-01 |
 | Itinerary planning (HGS, with an OR-Tools GLS baseline) | `route/` | ROUTE-04, ROUTE-05 |
 | Travel assistant (RAG with a local LLM) | `assistant/` | ASSIST-01 |
+| Travel assistant evaluation (retrieval recall, faithfulness) | `assistant/evaluate.py` | ASSIST-02 |
