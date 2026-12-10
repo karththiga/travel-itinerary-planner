@@ -109,17 +109,19 @@ def chat(body: ChatIn) -> dict:
     trip = body.trip.model_dump() if body.trip else None
     named, districts = index.named(body.question), index.districts_in(body.question)
     trip_ids = list(dict.fromkeys(attraction for day in (trip or {}).get("days", []) for attraction in day))
+    history = [m.model_dump() for m in body.history]
     documents = index.retrieve(body.question, trip_ids=trip_ids,
-                               about_trip=compose.about_trip(body.question, trip, named, districts))
+                               about_trip=compose.about_trip(body.question, trip, named, districts), history=history)
     names = {document.id: document.name for document in index.documents}
     trip_text = compose.trip_block(trip, names)
     weather_text = compose.weather_block({d: [day.model_dump() for day in days] for d, days in (body.weather or {}).items()})
     facts = compose.facts_text(documents, trip_text, weather_text)
     client = llm()
     try:
-        raw = client.chat(compose.chat_messages(body.question, [m.model_dump() for m in body.history], facts))
+        raw = client.chat(compose.chat_messages(body.question, history, facts))
         text, sources = compose.cite(raw, documents, bool(trip_text), bool(weather_text))
-        result = compose.Answer(text, "llm", sources, compose.unverified(text, facts), client.model)
+        typed = "\n".join([body.question, *(m["content"] for m in history if m["role"] == "user")])
+        result = compose.Answer(text, "llm", sources, compose.unverified(text, facts, typed), client.model)
     except LLMUnavailable:
         result = compose.retrieval_answer(documents)
     return {**asdict(result), "retrieved": [document.id for document in documents]}

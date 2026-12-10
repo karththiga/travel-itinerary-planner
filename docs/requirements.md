@@ -408,8 +408,9 @@ Acceptance checks cover profile persistence, password confirmation, legacy login
 - **Chat.**
   - It opens from an **Ask** button on Home and Explore (about Sri Lanka in general) and from **Ask about this trip** on the itinerary preview (new or saved trips). With a trip, the assistant knows the days and their stops, the preferences, and the forecast when the trip has a start date within 16 days.
   - Questions have at most 500 characters. The last 6 messages are sent with each question, so follow-ups make sense.
+  - A follow-up that refers back without naming a place ("Which of those is better for kids?", "Which one is closer to Colombo?") is answered about the places named in the last 4 messages. A district it names is treated as a reference point, and the district's attractions are retrieved as well.
   - Each answer lists its sources (attractions, "Your trip", "Weather forecast (Open-Meteo)"). The model must say when the guide does not answer a question. It never invents hours, prices, distances or weather.
-  - Times and LKR amounts in an answer that the guide does not contain are shown as "Not in the guide, check before you go: …".
+  - Times, LKR amounts and place names in an answer that the guide does not contain are shown as "Not in the guide, check before you go: …". A place name is checked when it is capitalised and contains a place word such as Beach, Temple, Park, Estate or Falls. Names the traveller typed are not flagged when the answer repeats them. The model is also told to mention only places named in the facts.
   - Sampled placeholder values (DATA-02) are never given to the model.
   - Without the model, the assistant lists the best-matching guide entries with their location, hours and entry fee, labelled "Offline answer from the guide". Without the intelligence service, chat reports that the assistant is unavailable.
 - **Explanations.**
@@ -419,6 +420,8 @@ Acceptance checks cover profile persistence, password confirmation, legacy login
 - **Limits.** Each client may make at most 20 assistant requests per minute. The assistant does not book anything or ask for personal details. Answers are in English. The screen notes that answers are AI-generated and should be checked.
 - **Acceptance checks:**
   - Retrieval: names (including a rare word such as "Tooth"), districts, topics such as "leopards", and trip stops for trip questions. Sampled values are left out of fact sheets, and nearby places are included.
+  - Follow-ups: a question such as "Which of those…?" retrieves the places named earlier first; a question naming a place, or with no history, is not a follow-up; a named district still adds its attractions.
+  - Place names: a name missing from the facts is flagged ("Kumana Bird Sanctuary", "Gregory Lake Tea Estate"); names in the facts, sentence openers ("Visit Galle Fort") and names the traveller typed are not.
   - Chat: citations kept or removed, unverified values flagged, history and facts sent to the model, trip days and weather included, the offline retrieval answer, and input validation.
   - Explanations: model text, caching, rejection of added values, and the template when the model or service is unavailable.
   - Express: input validation, the trip's known stops and forecast sent to the service, an unavailable service reported as 503, unexpected errors not hidden, the explanation fallback, and the rate limit.

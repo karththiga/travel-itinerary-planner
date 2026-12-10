@@ -691,3 +691,25 @@ The built-in image generator used “Photorealistic illustrative editorial trave
   - Answers are not streamed, so the app shows a "Looking it up…" indicator.
   - Answer quality has not been evaluated with real travellers yet. Retrieval recall and the faithfulness of answers are follow-ups for the evaluation chapter.
 - **Tests.** `intelligence/tests/test_assistant.py` (fake Ollama via `httpx.MockTransport`, keyword encoder), `test/assistant.test.js`, and `mobile/test/assistant_test.dart`.
+
+## 2026-12-10 · Travel assistant: follow-up retrieval and place-name check · ASSIST-01
+
+Follows the 2026-12-09 ASSIST-01 entry, after the first live test with Ollama and `llama3.2:3b`.
+
+- **What the live test showed.**
+  - After "Where can I see leopards?", the follow-up "Which of those is better for kids?" got a children's park, because retrieval used only the latest question. The model then had no facts about Yala or Wilpattu.
+  - "Tea estates near Nuwara Eliya" listed "Gregory Lake Tea Estate", which is not in the catalog. The numeric check could not catch it.
+- **Follow-up retrieval** (`assistant/knowledge.py`).
+  - `is_follow_up(question, history)` is true when there is history, the question has a referring word (`those`, `one`, `it`, `there`, `else`…), and it names no attraction.
+  - District names are removed before that name test, because a rare-word match turns "Colombo" into "colombo Port Old Lighthouse". The district is then a reference point, not a new subject.
+  - For a follow-up, `retrieve` adds the attractions named in the last 4 messages, latest first, at most limit − 1, so one slot stays for a topic match. The SBERT and keyword query becomes the previous user question plus the follow-up.
+  - Rejected alternative: asking the model to rewrite the question first. That adds a second model call (several seconds on a laptop) and its own errors, while the rule above handled the failing cases.
+- **Place-name check** (`assistant/answer.py`).
+  - `unknown_places` finds capitalised names, allowing "of", "the" and "de" inside them. It skips openers such as "Visit" or "The". It checks only names with a place word (beach, temple, park, estate, factory, falls…), to avoid flagging people, months or provinces.
+  - A name is flagged when its normalised text is not in the facts or in what the traveller typed (the question and earlier user messages). Flagged names join `unverified`.
+  - For explanations, a flagged name now also means the template is used instead.
+  - The system prompt gains: "Only mention attractions and places that are named in the FACTS; never add others from memory." In the re-test, the tea answer no longer added Gregory Lake Tea Estate.
+  - Limit: the check proves a name is in the facts, not that a claim about it is true. For example, the model still called Glenloch Tea Factory (Kandy) "near Nuwara Eliya", and said Wilpattu is in the Southern Province. Claims like these remain part of the faithfulness evaluation.
+- **No API or configuration change.** `unverified` can now contain place names as well as times and amounts. The app already shows its items as text.
+- **Tests.** Three new tests in `intelligence/tests/test_assistant.py`: follow-up retrieval, place flags in chat, and the rules for openers and typed names.
+

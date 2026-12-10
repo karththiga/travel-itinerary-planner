@@ -36,6 +36,10 @@ NEARBY_LIMIT = 4
 DISTRICT_LIMIT = 3
 LEXICAL_WEIGHT = 0.3
 RARE_NAME_WORD = 2  # a name word in at most this many names identifies the attraction
+HISTORY_TURNS = 4  # recent messages searched for the places a follow-up question refers to
+# Words that point back at something said earlier ("Which of those is better for kids?").
+FOLLOW_UP = re.compile(r"\b(those|these|them|they|it|its|there|that|both|either|neither|first|second|third|"
+                       r"one|ones|other|others|else|more|instead)\b", re.IGNORECASE)
 STOPWORDS = {"what", "when", "where", "which", "who", "how", "the", "and", "for", "with", "near", "best",
              "good", "visit", "visiting", "can", "does", "time", "there", "about", "worth", "should", "from",
              "this", "that", "into", "have", "are", "you", "your", "our", "is", "to", "in", "of", "a", "an",
@@ -155,6 +159,25 @@ class Knowledge:
                 hits.append((-(document.name.lower() in lower), -coverage, -document.rating, document.name, document.id))
         return [hit[-1] for hit in sorted(hits)]
 
+    def mentioned(self, history: list[dict]) -> list[str]:
+        """Attractions named in the most recent messages, latest message first."""
+        ids: list[str] = []
+        for message in reversed(history[-HISTORY_TURNS:]):
+            ids += [attraction for attraction in self.named(message["content"]) if attraction not in ids]
+        return ids
+
+    def is_follow_up(self, question: str, history: list[dict] | None) -> bool:
+        """A question that names no attraction itself but points back at the conversation. It may name
+        a district as a reference point ("Which one is closer to Colombo?")."""
+        if not history or not FOLLOW_UP.search(question):
+            return False
+        # A district name is a reference point here, even when an attraction's name contains it
+        # ("Colombo" in "Colombo Port Old Lighthouse").
+        without_districts = question
+        for district in self.districts_in(question):
+            without_districts = re.sub(rf"\b{re.escape(district)}\b", " ", without_districts, flags=re.IGNORECASE)
+        return not self.named(without_districts)
+
     def districts_in(self, question: str) -> list[str]:
         words = _tokens(question)
         return [district for district in self.districts if _tokens(district) <= words]
@@ -173,7 +196,9 @@ class Knowledge:
         return [(self.documents[i].id, float(scores[i])) for i in order]
 
     def retrieve(self, question: str, limit: int = 6, trip_ids: list[str] | None = None,
-                 about_trip: bool = False) -> list[Document]:
+                 about_trip: bool = False, history: list[dict] | None = None) -> list[Document]:
+        """Fact sheets for a question: places it names, then (for a follow-up) places the recent
+        messages named, the trip's stops, the best places in districts it names, and the closest topics."""
         chosen: list[str] = []
 
         def add(ids, cap=limit):
@@ -185,10 +210,15 @@ class Knowledge:
 
         named = self.named(question)
         add(named)
+        query = question
+        if self.is_follow_up(question, history):
+            add(self.mentioned(history), cap=limit - 1)  # keep a slot for a topic match
+            asked = [m["content"] for m in history if m["role"] == "user"]
+            query = f"{asked[-1]} {question}" if asked else question
         if about_trip and trip_ids:
             add(trip_ids, cap=max(len(chosen), limit - 1))
         for district in self.districts_in(question):
             best = sorted((d for d in self.documents if d.district == district), key=lambda d: (-d.rating, d.name))
             add([d.id for d in best[:DISTRICT_LIMIT]])
-        add([attraction for attraction, _ in self.similar(question, limit * 2)])
+        add([attraction for attraction, _ in self.similar(query, limit * 2)])
         return [self.by_id[attraction] for attraction in chosen]

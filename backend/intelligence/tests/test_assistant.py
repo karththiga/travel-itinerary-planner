@@ -167,3 +167,29 @@ def test_unverified_matches_times_with_and_without_a_leading_zero():
     facts = "Opening hours: 06:00–18:00. Admission: up to LKR 9,990"
     assert compose.unverified("Opens at 6:00, costs LKR 9990", facts) == []
     assert compose.unverified("Opens at 7.15, costs Rs. 9,000", facts) == ["7:15", "LKR 9,000"]
+
+
+def test_a_follow_up_question_retrieves_the_places_the_conversation_named(index):
+    history = [{"role": "user", "content": "Where can I see leopards?"},
+               {"role": "assistant", "content": "Yala National Park (Block 1) is best for leopards."}]
+    assert index.is_follow_up("Which of those is better for kids?", history)
+    assert index.retrieve("Which of those is better for kids?", limit=3, history=history)[0].id == "yala"
+    assert not index.is_follow_up("Which of those is better for kids?", []), "no history, nothing to refer to"
+    assert not index.is_follow_up("What about Unawatuna Beach?", history), "a named place wins"
+    closer = [d.id for d in index.retrieve("Which one is closer to Galle?", limit=3, history=history)]
+    assert closer[:2] == ["yala", "beach"], "the earlier place first, then the district's best"
+    assert index.retrieve("What about Unawatuna Beach?", limit=1, history=history)[0].id == "beach"
+
+
+def test_chat_flags_place_names_that_are_not_in_the_facts(client, index):
+    assistant_api.use(fake_ollama("Visit Yala National Park [S1] and the Kumana Bird Sanctuary nearby."), index)
+    body = client.post("/assistant/chat", json={"question": "Where can I see leopards?"}).json()
+    assert body["unverified"] == ["Kumana Bird Sanctuary"], "Yala is in the facts; Kumana is not"
+
+
+def test_unknown_places_ignore_sentence_openers_and_names_the_traveller_typed():
+    facts = "Name: Galle Fort\nNearby: Unawatuna Beach"
+    assert compose.unknown_places("Visit Galle Fort, then Unawatuna Beach.", facts) == []
+    assert compose.unknown_places("Try Gregory Lake Tea Estate in March.", facts) == ["Gregory Lake Tea Estate"]
+    assert compose.unverified("Temple of the Tooth is not in my guide.", facts, "Temple of the Tooth?") == []
+    assert compose.unverified("Temple of the Tooth is in Kandy.", facts) == ["Temple of the Tooth"]
