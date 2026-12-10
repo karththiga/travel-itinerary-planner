@@ -225,8 +225,14 @@ function lesserKnownSkipReason(row) {
 // Maps a "new" row of lesser_known_candidates_cleaned.csv. District text such as
 // "Nuwara Eliya (Hatton area)" gives the district and a location. Optional detail columns are
 // used when filled in; otherwise the import samples them.
+// The id is a hash of the name, so correcting a name would make a new attraction. An optional
+// catalog_id column pins the id instead: the row keeps its attraction, and the import renames it.
 function mapLesserKnownRow(row) {
   const name = row.Destination?.trim();
+  const pinned = row.catalog_id?.trim();
+  if (pinned && !/^L[0-9A-F]{6}$/.test(pinned)) {
+    throw new Error(`Lesser-known row "${name}" has catalog_id "${pinned}"; expected L and 6 hex digits.`);
+  }
   const districtMatch = /^([^(]+?)\s*(?:\(([^)]+)\))?$/.exec(row.District?.trim() ?? '');
   if (!name || !districtMatch) throw new Error(`Lesser-known row "${name || '(no name)'}" needs a name and district.`);
   const district = districtMatch[1].trim();
@@ -237,8 +243,9 @@ function mapLesserKnownRow(row) {
   const hasCoordinates = latitude !== undefined && longitude !== undefined &&
     Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180;
   return {
-    catalogId: lesserKnownId(name),
+    catalogId: pinned || lesserKnownId(name),
     names: [name],
+    rename: Boolean(pinned) && pinned !== lesserKnownId(name),
     refresh: {
       ...parseEntryFee(row.entry_fee_lkr),
       ...parseOpeningHours(row.opening_hours),
@@ -332,5 +339,5 @@ async function importCatalog(rows, {
 
 module.exports = {
   parseCsv, parseEntryFee, parseOpeningHours, parseBestMonths, categoryFor, mapRow, mapLesserKnownRow,
-  lesserKnownId, planEntries, importCatalog,
+  lesserKnownId, lesserKnownSkipReason, planEntries, importCatalog,
 };

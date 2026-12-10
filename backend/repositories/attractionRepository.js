@@ -85,9 +85,11 @@ function insertCatalogEntry(id, { catalogId, fill, refresh, sample = {} }) {
 // Overwrites admission and hours from the catalog and fills other fields only where empty.
 // Real values also replace sampled placeholders (DATA-03). Samples fill empty fields and
 // refresh earlier samples, and never overwrite real values.
-function updateCatalogEntry(existing, { catalogId, names, fill, refresh, sample = {} }) {
+function updateCatalogEntry(existing, { catalogId, names, fill, refresh, sample = {}, rename = false }) {
   const held = new Set(existing.sampleFields ?? []);
   const $set = { catalogId, ...defined(refresh) };
+  // Names are kept on re-import, except for a deliberate rename (a pinned catalog_id).
+  if (rename && fill.name && fill.name !== existing.name) $set.name = fill.name;
   const $unset = {};
   for (const field of Object.keys(defined(refresh))) held.delete(field);
   for (const field of CATALOG_OWNED_FIELDS) if (refresh[field] === undefined) $unset[field] = 1;

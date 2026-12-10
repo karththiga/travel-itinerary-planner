@@ -780,3 +780,46 @@ Follows the ASSIST-02 entry above, which found two retrieval problems. Both are 
   - These are left for now: the name rules give the large gains for named and follow-up questions.
 - **Tests.** Three new tests in `intelligence/tests/test_assistant.py`: a district alone is not a name, topic words are not names, and a district question with a topic is ranked by topic.
 
+## 2026-12-10 · Renaming a lesser-known attraction with a pinned catalog_id · DATA-03, DATA-02, ASSIST-02
+
+- **Problem.** The ASSIST-02 evaluation found the catalog name "Historical Mansion Meseum". A lesser-known attraction's ID is `L` + 6 hex digits of a hash of its normalised name (`lesserKnownId`). So correcting the name in `lesser_known_candidates_cleaned.csv` would give a new ID (`LD118D4` instead of `L86832B`), and the next import would insert a second attraction. The import also never changes `name` on an existing record, because names may be curated.
+- **Decision.**
+  - An optional `catalog_id` column in the lesser-known CSV pins the ID. It must be `L` followed by 6 uppercase hex digits, or the import stops with an error.
+  - When the pinned ID differs from the hash of the row's name, the entry carries `rename: true`, and `attractionRepository.updateCatalogEntry` sets the new name on that one record. Other records keep the rule that re-imports never change a name.
+  - The record keeps its `_id`, so saved trips, bookmarks, feedback labels and the DATA-04/05 review rows, which are keyed by `L86832B`, stay linked.
+- **Rejected alternatives.**
+  - Editing MongoDB directly: the CSV would still hold the typo, and the next import would undo the fix or duplicate the record.
+  - Re-hashing IDs from corrected names: this would break every reference to the old ID.
+- **Applied 2026-12-10.**
+  - The CSV gained the `catalog_id` column (empty except the corrected row), and the name was corrected in `descriptionReview.csv` and `coordinateReview.csv`.
+  - Import dry run: insert 0, update 349. Applied, then `npm run kg:build` refreshed the snapshot. The database holds one `L86832B` record named "Historical Mansion Museum", and no "Meseum" names remain.
+  - The third-party `Reviews.csv` was not changed: its "meuseum" is review text.
+- **Also seen, not changed.** "National Meuseum Galle" (`L46F7D1`) has the same kind of typo. It can be corrected the same way.
+- **Tests.** One new test in `test/catalogSample.test.js`: a pinned ID keeps the attraction and renames it, an empty one keeps the name, and a malformed one is rejected.
+
+## 2026-12-10 · Dataset sources and licences · DATA-07, DATA-02, DATA-03, DATA-06
+
+- **Why.** Reports must cite where the data came from. Until now the CSVs recorded only internal file names ("sri-lanka-districts.csv", "data_1.csv", "reviews (core)"), and the licence of `Reviews.csv` was unknown.
+- **How each file was matched to its source.** The user named three datasets. Their URLs come from the user's notes (`Recommended starting datasets.docx`). Each local file was matched to a source by comparing columns and row counts. Licences and authors were read from the dataset pages on 2026-12-10.
+  - `sri-lanka-districts.csv` comes from the Sri Lanka Trip Planner Dataset: same districts file, about 150 places in all 25 districts. Its LICENSE says MIT, © 2026 Induwara Ashinsana.
+  - `data_1.csv` comes from du1ana/sri-lanka-tourist-attractions: the same `Name, Latitude, Longitude` columns and the same 35 rows. The repository has no LICENSE (it returns 404).
+  - `Reviews.csv` is **not** the Hugging Face dataset the user named. Its columns (`User_ID`, `User_Location`, `Travel_Date`) match the original Mendeley dataset by Taniya Sewwandi: DOI 10.17632/2nbvx5m4hs.1, CC BY 4.0, published 2023-11-06. This is also the source given in the user's `Data_Preparation_Summary.docx`. The Hugging Face dataset (UOM-CSE-E23, CC BY 4.0, DOI 10.57967/hf/9407) matches `Processed_Reviews_with_Sentiment.csv` column for column. Both are listed. This resolves the DATA-06 note that the licence of `Reviews.csv` was unknown: it is CC BY 4.0, which requires attribution.
+  - The lesser-known candidates come from a Kaggle file, `Destination Reviews (final).csv`: Google Maps reviews of 236 destinations. It is not one of the three named datasets, and its page, author and licence are not recorded anywhere, so its entry is TODO.
+- **Design.**
+  - Sources are listed once, in `data/sources.csv`, and rows refer to them by id. This avoids repeating long citations in 420 rows, and the list is the report's bibliography.
+  - `source_ids` allows several datasets per row: a core attraction has reviews from Mendeley, sentiment from Hugging Face, and details from the trip planner.
+  - The new columns were appended to both CSVs without changing any other field. The importer reads columns by name, so the import is unaffected: dry run insert 0, update 349.
+  - `services/dataSourceService.js` checks ids and counts usage. `scripts/importAttractionsCsv.js` refuses unknown ids (new option `--sources`), and `scripts/listDataSources.js` (`npm run data:sources`) prints the table.
+  - Sources are not stored in MongoDB. Reports need them, but the app does not. Per-record credits (Wikipedia, coordinates, photos) are already stored where the licence requires attribution in the app.
+- **Mapping used for existing rows:**
+  - `reviews (core)`: Mendeley plus Hugging Face, plus the trip planner when `matched_place`, `coord_source` or `duration_source` points to it.
+  - `sri-lanka-districts.csv`: the trip planner.
+  - `data_1.csv`: du1ana.
+  - The regional seed: the project seed (`regionalAttractions.json`).
+  - Coordinates: from their `coord_source`, including 28 from Google Maps.
+  - Counts: trip planner 140 rows (139 coordinates), Mendeley and Hugging Face 76 each, du1ana 17, Google Maps 28, seed 1, Kaggle 164 imported (236 checked).
+- **Risks.**
+  - The du1ana data has no licence, so default copyright applies. It supplies 14 attractions and 17 coordinates. Ask the owner, or replace them with OSM or Wikidata coordinates (DATA-05) before publishing.
+  - Google Maps terms limit copying map data. The 28 manually looked-up coordinates could also be replaced through DATA-05.
+- **Tests.** `test/dataSources.test.js`.
+

@@ -9,6 +9,7 @@
     "attractions:import": "node scripts/importAttractionsCsv.js",
     "intelligence": ".venv-intelligence/bin/uvicorn intelligence.app:app --port 8001 --reload",
     "kg:build": "node scripts/buildKnowledgeGraph.js",
+    "data:sources": "node scripts/listDataSources.js",
     "feedback:export": "node scripts/exportFeedback.js",
     "relevance:train": ".venv-intelligence/bin/python -m intelligence.relevance.train",
     "reviews:convert": "node scripts/convertReviews.js",

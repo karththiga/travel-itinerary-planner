@@ -257,10 +257,10 @@ Acceptance checks cover profile persistence, password confirmation, legacy login
 
 ## DATA-03 Sri Lankan tourism dataset and knowledge graph
 
-- The catalog import records each core attraction's province, average rating, best months to visit and the source wording, planner interests, and USD budget range from `attractions.csv`. It also imports the "new" rows of `lesser_known_candidates_cleaned.csv` with their review counts. Candidates marked existing, duplicate, or not an attraction are reported and skipped.
+- The catalog import records each core attraction's province, average rating, best months to visit and the source wording, planner interests, and USD budget range from `attractions.csv`. It also imports the "new" rows of `lesser_known_candidates_cleaned.csv` with their review counts. Candidates marked existing, duplicate, or not an attraction are reported and skipped. A lesser-known attraction's ID is derived from its name. An optional `catalog_id` column pins the ID, so a corrected name keeps its attraction and the import renames it. Without a pinned ID, re-imports never change a name. The first use corrects "Historical Mansion Meseum" to "Historical Mansion Museum" (L86832B, 2026-12-10).
 - Until data cleanup, missing details use sample values derived from the core catalog: district-centroid coordinates with a small per-place offset, category medians or common values for visit length, rating, budget, hours, and indoor or outdoor setting, and province-specific best months. Sample descriptions begin with "Sample description". Each record lists sampled fields in `sampleFields`. Re-importing real values replaces those samples and clears the flags. Admission prices are never sampled.
 - The intelligence service builds a knowledge graph of attractions, districts, provinces, categories, interests, best months, environments, and nearby attractions within 60 minutes. Nearby times use OSRM road times when exported and otherwise use labeled straight-line estimates. For given attractions and an optional month, the graph returns district, province, categories, interests, best months, in-season status, nearby places, indoor alternatives, nearby places sharing an interest, and sampled fields.
-- Acceptance checks cover month-range parsing including year wraparound, the imported fields, lesser-known statuses and stable IDs, valid records after sampling, values derived from the core catalog, unsampled fees, preservation of real values, replacing samples on re-import, idempotent imports, graph structure, road-time precedence and unreachable pairs, saved graph reloads, context queries, and unavailable-service fallbacks.
+- Acceptance checks cover month-range parsing including year wraparound, the imported fields, lesser-known statuses and stable IDs, renaming through a pinned `catalog_id` (and rejecting a malformed one), valid records after sampling, values derived from the core catalog, unsampled fees, preservation of real values, replacing samples on re-import, idempotent imports, graph structure, road-time precedence and unreachable pairs, saved graph reloads, context queries, and unavailable-service fallbacks.
 
 ## DATA-04 Reviewed attraction descriptions
 
@@ -289,6 +289,29 @@ Acceptance checks cover profile persistence, password confirmation, legacy login
 - Training reads the planner-labeled CSV, the review-derived labels, and app feedback, and reports test metrics for each label source separately as well as combined.
 - The source and licence of the review export are not yet confirmed. Until they are, the derived files stay out of version control.
 - Acceptance checks cover matching names, aliases, and curly apostrophes; distinct visits per reviewer; interest and group-type inference; popularity-weighted sampling; held-out labels with only unvisited negatives; repeatable seeded output; pseudonymous IDs; profiles that exclude labeled reviewers; blank trip details in training; the review-profile feature; and per-source metrics.
+
+## DATA-07 Dataset sources and licences
+
+- **What it is.** Every dataset behind the attraction catalog is recorded with its author, licence and link, so reports can cite it, and every catalog row says which datasets it came from.
+- **Sources list.** `backend/data/sources.csv` has one row per dataset: `source_id`, title, author, publisher, year, URL, DOI, licence and licence URL, access date, local file names, what it was used for, and notes. It covers:
+  - the Sri Lanka Trip Planner Dataset (Induwara Ashinsana, MIT);
+  - Tourism and Travel Reviews: Sri Lankan Destinations (Taniya Sewwandi, Mendeley Data 2023, CC BY 4.0), which is `Reviews.csv`;
+  - the Sri Lankan Tourism Reviews Dataset on Hugging Face (UOM-CSE-E23, CC BY 4.0), which supplied the processed sentiment;
+  - the Sri Lanka Tourist Attractions CSV (du1ana, no licence stated);
+  - the Kaggle destination reviews behind the lesser-known candidates;
+  - Google Maps lookups and the project's regional seed;
+  - Wikipedia, OpenStreetMap, Wikidata, Wikimedia Commons/Flickr photos and Open-Meteo.
+- **Row sources.**
+  - `attractions.csv` gains `source_ids`: every dataset that supplied the row, separated by semicolons. Core attractions list the two review datasets, plus the trip planner when their details or coordinates came from it. It also gains `coord_source_id`, the dataset that supplied the coordinates. The earlier `source` and `coord_source` columns are kept.
+  - `lesser_known_candidates_cleaned.csv` gains `source_ids`.
+  - Per-record credits for Wikipedia descriptions, looked-up coordinates and photos are unchanged.
+- **Checks.** The catalog import stops if a CSV names a source id that `sources.csv` does not list, and warns about sources that still have TODO fields. A test checks the project data the same way.
+- **Report table.** `npm run data:sources` prints a Markdown table (or CSV with `--csv`) of every source. It shows the author, licence, link (the DOI when there is one), use, and how many catalog attractions and coordinates each source supplied. Only imported lesser-known places are counted.
+- **Open items.**
+  - The Kaggle dataset's author, link, licence and access date are TODO.
+  - So are the date and person behind the Google Maps lookups.
+  - The du1ana coordinates have no licence: ask the owner, or replace the 17 coordinates (14 places) before publishing.
+- **Acceptance checks:** ids split on semicolons; unknown ids reported; TODO sources listed; required columns and unique ids enforced; usage counted once per row; every id in the project data listed.
 
 ## REC-04 Cold-start relevance with SBERT and TabPFN
 

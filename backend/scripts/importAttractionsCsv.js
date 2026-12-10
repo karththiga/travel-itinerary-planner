@@ -3,13 +3,16 @@
 // other fields are only filled where a record lacks them. "New" rows of the lesser-known candidates
 // file are imported too, and missing details on any row are filled with flagged sample values
 // (see services/catalogSampleService.js) until data cleanup replaces them.
+// Every source id the CSVs name must be listed in data/sources.csv (DATA-07).
 // Usage: node scripts/importAttractionsCsv.js [--dry-run] [--file path] [--lesser-known path | --no-lesser-known]
+//        [--sources path]
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const mongoose = require('mongoose');
 require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
 
 const { parseCsv, importCatalog } = require('../services/attractionCatalogImportService');
+const { sourcesById, checkSources } = require('../services/dataSourceService');
 
 function option(name, fallback) {
   const index = process.argv.indexOf(`--${name}`);
@@ -24,6 +27,13 @@ async function main() {
     'lesser-known', path.join(__dirname, '..', 'data', 'lesser_known_candidates_cleaned.csv'),
   ));
   const lesserKnownRows = lesserKnownFile ? parseCsv(await fs.readFile(lesserKnownFile, 'utf8')) : [];
+  const sourcesFile = path.resolve(option('sources', path.join(__dirname, '..', 'data', 'sources.csv')));
+  const sources = sourcesById(parseCsv(await fs.readFile(sourcesFile, 'utf8')));
+  const { unknown, incomplete } = checkSources(rows, lesserKnownRows, sources);
+  if (unknown.length) {
+    throw new Error(`source ids not listed in ${sourcesFile}: ${unknown.slice(0, 10).join('; ')}`);
+  }
+  if (incomplete.length) console.warn(`Sources with TODO fields in ${sourcesFile}: ${incomplete.join(', ')}`);
   const photosFile = path.join(__dirname, '..', 'data', 'attractionPhotos.json');
   const photos = JSON.parse(await fs.readFile(photosFile, 'utf8').catch(() => '{}'));
   // Reviewed Wikipedia descriptions (scripts/fetchAttractionDescriptions.js --apply).

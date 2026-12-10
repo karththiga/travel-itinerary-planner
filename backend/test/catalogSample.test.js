@@ -133,3 +133,17 @@ test('real values replace sampled placeholders and drop them from sampleFields',
   });
   assert.deepEqual(cleaned.$unset.sampleFields, 1, 'the list is removed once nothing is sampled');
 });
+
+test('a pinned catalog_id keeps a renamed lesser-known row on its attraction and renames it', () => {
+  const row = { Destination: 'Historical Mansion Museum', District: 'Galle', status: 'new', category: 'museum',
+    catalog_id: lesserKnownId('Historical Mansion Meseum') };
+  const entry = mapLesserKnownRow(row);
+  assert.equal(entry.catalogId, lesserKnownId('Historical Mansion Meseum'));
+  assert.equal(entry.rename, true);
+  const update = captureUpdate({ _id: 'x', name: 'Historical Mansion Meseum' }, entry);
+  assert.equal(update.$set.name, 'Historical Mansion Museum');
+  assert.equal(captureUpdate({ _id: 'x', name: 'Curated' }, mapLesserKnownRow({ ...row, catalog_id: '' }))
+    .$set.name, undefined, 'without a pinned id the name is kept');
+  assert.throws(() => mapLesserKnownRow({ ...row, catalog_id: 'X1' }), /expected L and 6 hex digits/);
+});
+
