@@ -222,8 +222,10 @@ test('itineraries use road times when OSRM answers and estimates otherwise', asy
     env: { OSRM_URL: 'http://osrm' }, matrix: async () => { throw new Error('down'); } });
   assert.equal(estimate.source, 'estimate');
   t.mock.method(attractions, 'listByIds', async (ids) => CATALOG.filter((entry) => ids.includes(entry._id)));
-  const plan = await itineraries.plan({ preferences: PREFS, attractionIds: [TEMPLE._id, FORT._id] }, { env: {} });
+  // No start date: plan() accepts only dates from yesterday on, and START is fixed.
+  const { startDate, ...undated } = PREFS;
+  const plan = await itineraries.plan({ preferences: undated, attractionIds: [TEMPLE._id, FORT._id] }, { env: {} });
   assert.deepEqual(plan.days.map((day) => day.activities.length), [1, 1]);
-  await assert.rejects(itineraries.plan({ preferences: PREFS, attractionIds: [] }), itineraries.ItineraryError);
-  await assert.rejects(itineraries.plan({ preferences: PREFS, attractionIds: [id(77)] }), /no longer available/);
+  await assert.rejects(itineraries.plan({ preferences: undated, attractionIds: [] }), itineraries.ItineraryError);
+  await assert.rejects(itineraries.plan({ preferences: undated, attractionIds: [id(77)] }), /no longer available/);
 });

@@ -147,3 +147,23 @@ test('a pinned catalog_id keeps a renamed lesser-known row on its attraction and
   assert.throws(() => mapLesserKnownRow({ ...row, catalog_id: 'X1' }), /expected L and 6 hex digits/);
 });
 
+
+test('a row whose coordinates come from a reviewed lookup replaces the stored coordinates', () => {
+  const row = { ...coreRows.find((candidate) => candidate.attraction_id === 'A049'), coord_source_id: 'openstreetmap' };
+  const reviewed = {
+    A049: { name: 'National Zoological Gardens', latitude: 6.857174, longitude: 79.874203, source: 'OpenStreetMap',
+      ref: 'way/48893708', url: 'https://www.openstreetmap.org/way/48893708', license: 'ODbL 1.0',
+      licenseUrl: 'https://opendatacommons.org/licenses/odbl/1-0/' },
+  };
+  const [entry] = planEntries([row], { coordinates: reviewed }).entries;
+  assert.equal(entry.replaceCoordinates, true);
+  assert.equal(entry.fill.latitude, 6.857174);
+  const update = captureUpdate({ _id: 'x', name: row.Location_Name, latitude: 6.85, longitude: 79.87 }, entry);
+  assert.equal(update.$set.latitude, 6.857174);
+  assert.equal(update.$set.coordinateSource.name, 'OpenStreetMap');
+  const missing = planEntries([row], { coordinates: {} });
+  assert.deepEqual(missing.uncredited, ['A049'], 'without its reviewed entry the row is reported');
+  assert.equal(missing.entries[0].replaceCoordinates, undefined);
+  const [kept] = planEntries([{ ...row, coord_source_id: 'trip-planner' }], { coordinates: reviewed }).entries;
+  assert.equal(kept.replaceCoordinates, undefined, 'curated coordinates are kept');
+});

@@ -132,3 +132,13 @@ def test_feasibility_filter_keeps_the_first_sample_that_fits():
     assert chosen == near and feasible == 1
     chosen, feasible = me.feasible_sample([far, far], items, ["Religious"], 1, 50000, "Couple")
     assert chosen == far and feasible == 0, "falls back to the smallest overrun"
+
+
+def test_feasible_is_a_plain_bool_even_with_numpy_overruns():
+    # A numpy bool in /recommend/rank's diversity.chosen.fitsTrip made FastAPI fail with a 500.
+    over = me.Elite(members=(0,), quality=1.0, category_diversity=1.0, spread=0.0, cell=(0, 0),
+                    over_time=np.float64(30.0))
+    fits = me.Elite(members=(0,), quality=1.0, category_diversity=1.0, spread=0.0, cell=(0, 0),
+                    over_time=np.float64(0.0), over_budget=np.float64(0.0))
+    assert over.feasible is False
+    assert fits.feasible is True

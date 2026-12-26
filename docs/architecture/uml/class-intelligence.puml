@@ -1,0 +1,253 @@
+@startuml class-intelligence
+!include style.iuml
+!include style-ea.iuml
+title ExploreLanka · Class diagram 2 of 3: Python intelligence service (FastAPI)
+left to right direction
+skinparam nodesep 16
+skinparam ranksep 90
+hide empty members
+skinparam classAttributeIconSize 0
+
+package "API routers «FastAPI»" {
+  class "recommend/api" as RecAPI <<router>> {
+    +POST /recommend/rank(RankIn)
+  }
+  class "route/api" as RouteAPI <<router>> {
+    +POST /route/plan(PlanIn)
+  }
+  class "repair/api" as RepairAPI <<router>> {
+    +POST /repair/plan(RepairIn)
+  }
+  class "assistant/api" as AsstAPI <<router>> {
+    +POST /assistant/chat(ChatIn)
+    +POST /assistant/explain(ExplainIn)
+  }
+  class "kg/api" as KgAPI <<router>> {
+    +POST /kg/build / GET /kg/stats
+    +POST /kg/context
+  }
+  class "state" as State <<module>> {
+    +embedder() : Embedder
+    +relevance_model() : RelevanceModel
+    +review_profiles() : ReviewProfiles
+    +rules() / conformal()
+  }
+}
+
+package "relevance «REC-04»" {
+  class Embedder {
+    model_name = all-MiniLM-L6-v2
+    +embed(texts) : ndarray
+    +interests() : ndarray
+    +save() / warm()
+  }
+  class RelevanceModel {
+    directory : Path
+    +source() : "tabpfn" | "sbert"
+    +predict(x) : ndarray
+  }
+  class ReviewProfiles {
+    +load(texts, catalog)
+    +vector(attraction, embedder)
+  }
+  class Scored {
+    id : str
+    score : float
+    reasons : list[str]
+    features : dict
+  }
+  class "model" as RelModule <<module>> {
+    +score(prefs, candidates, embedder, model,\n  profiles) : (Scored[], source)
+    +feature_rows(...) / sbert_scores(rows)
+  }
+}
+
+package "context «CTX-01»" {
+  class "stage" as Stage <<module>> {
+    +run(prefs, candidates, scored, weather,\n  graph, conformal, rules, model_source)
+  }
+  class "rules" as Rules <<module>> {
+    +load_rules() : dict
+    +assess(attraction, prefs, weather) : Assessment
+  }
+  class Assessment {
+    exclude : bool
+    adjustment : float
+    reasons : list[str]
+    weather : dict
+  }
+  class Conformal {
+    alpha : float
+    quantiles : dict
+    +fit(labels, probabilities, alpha)
+    +predict_set(p) : set
+    +verdict(members) : str
+  }
+}
+
+package "ranking «REC-05»" {
+  class Sampler {
+    +sample(temperature, boost) : order
+    +exposure(order) / ndcg(order)
+    +evaluate(...) : Policy
+  }
+  class Candidate {
+    id : str
+    relevance : float
+    category, district : str
+    popularity : float
+  }
+  class Policy {
+    temperature : float
+    boost : float
+    ratio : float
+    ndcg : float
+    met : bool
+  }
+  class Ranking {
+    order : list[str]
+    exposure : dict
+  }
+}
+
+package "diversity «REC-06»" {
+  class Archive {
+    grid 6 × 6 × 5 cells
+    +offer(members) / describe(members)
+    +band_distance(elite)
+  }
+  class Item {
+    id : str
+    relevance, exposure : float
+    category, district : str
+    visit_minutes, fee : float
+    lesser : bool
+  }
+  class Elite {
+    members : tuple
+    quality : float
+  }
+  class Selection {
+    ids : list[str]
+    cells : int
+    best_quality : float
+  }
+}
+
+package "kg «DATA-03»" {
+  class "graph" as Graph <<module>> {
+    +build_graph(catalog, travel) : MultiDiGraph
+    +context(graph, id) : Context
+    +stats(graph)
+  }
+  class Context {
+    id, district, province : str
+    categories, interests : list
+    environment : str
+    nearby : list[dict]
+  }
+}
+
+package "route «ROUTE-04»" {
+  class "hgs_planner" as HGS <<module>> {
+    +plan(trip_days, stops, travel) : Plan
+  }
+  class Stop {
+    attraction_id : str
+    duration, open, close : int
+  }
+  class Plan {
+    days : list[list[str]]
+    feasible : bool
+    travel_minutes, overrun_minutes : int
+  }
+}
+
+package "repair «ADAPT-01»" {
+  class "cpsat_repair" as CPSAT <<module>> {
+    +repair(days, activities, candidates, travel) : Repair
+  }
+  class Day {
+    index, earliest, end : int
+    lunch : tuple
+  }
+  class Activity {
+    id, attraction_id : str
+    day, start, duration : int
+    fixed : bool
+    forbidden_days : list[int]
+  }
+  class Repair {
+    status : str
+    days : dict[int, Visit[]]
+    dropped : list[str]
+    changes : list[dict]
+    objective : float
+  }
+}
+
+package "assistant «ASSIST-01»" {
+  class Knowledge {
+    +from_catalog(path, embedder, graph)
+    +similar(question, limit) : Document[]
+    +named(question) / is_follow_up(...)
+  }
+  class Document {
+    id, name, district : str
+    text : str
+    rating : float
+  }
+  class OllamaClient {
+    model = llama3.2:3b
+    +chat(messages) : str
+    +available() : bool
+  }
+  class Answer {
+    answer : str
+    mode : llm | retrieval
+    sources : list[dict]
+    unverified : list[str]
+    model : str
+  }
+}
+
+State o-- Embedder
+State o-- RelevanceModel
+State o-- ReviewProfiles
+State o-- Conformal
+
+RecAPI ..> RelModule : 1 relevance
+RecAPI ..> Stage : 2 context
+RecAPI ..> Sampler : 3 fair ranking
+RecAPI ..> Archive : 4 diversity
+RecAPI ..> State
+RelModule ..> Embedder
+RelModule ..> RelevanceModel
+RelModule ..> ReviewProfiles
+RelModule ..> Scored : creates
+Stage ..> Rules
+Stage ..> Conformal
+Stage ..> Graph : indoor alternatives
+Rules ..> Assessment : creates
+Sampler "1" o-- "*" Candidate
+Sampler ..> Policy : chooses
+Sampler ..> Ranking : creates
+Archive "1" o-- "*" Item
+Archive "1" *-- "*" Elite : cells
+Archive ..> Selection : creates
+Graph ..> Context : creates
+RouteAPI ..> HGS
+HGS ..> Stop
+HGS ..> Plan : creates
+RepairAPI ..> CPSAT
+CPSAT ..> Day
+CPSAT ..> Activity
+CPSAT ..> Repair : creates
+KgAPI ..> Graph
+AsstAPI ..> Knowledge
+AsstAPI ..> OllamaClient
+AsstAPI ..> Answer : creates
+Knowledge "1" *-- "*" Document
+Knowledge ..> Embedder
+Knowledge ..> Graph
+@enduml

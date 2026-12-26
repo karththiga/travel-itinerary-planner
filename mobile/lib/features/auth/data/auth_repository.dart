@@ -41,6 +41,15 @@ class AuthRepository extends ChangeNotifier {
 
   bool get signedIn => _session != null;
 
+  /// The current session token, or null when signed out or expired. Used by requests where
+  /// sign-in is optional, such as recommendation feedback (REC-04).
+  String? get sessionToken {
+    final session = _session;
+    return session != null && session.remaining > Duration.zero
+        ? session.token
+        : null;
+  }
+
   Future<void> restoreSession() async {
     final String? saved;
     try {

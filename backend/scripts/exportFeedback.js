@@ -20,7 +20,9 @@ async function main() {
     await fs.mkdir(path.dirname(out), { recursive: true });
     await fs.writeFile(out, `${JSON.stringify(rows, null, 2)}\n`);
     const positive = rows.filter((row) => row.label === 1).length;
-    console.log(`${events.length} events → ${rows.length} labels (${positive} relevant, ${rows.length - positive} not) in ${out}`);
+    const travellers = new Set(rows.map((row) => row.travellerId)).size;
+    console.log(`${events.length} events → ${rows.length} labels (${positive} relevant, ${rows.length - positive} not) `
+      + `from ${travellers} travellers in ${out}`);
   } finally {
     await mongoose.disconnect();
   }

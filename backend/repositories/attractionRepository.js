@@ -85,9 +85,17 @@ function insertCatalogEntry(id, { catalogId, fill, refresh, sample = {} }) {
 // Overwrites admission and hours from the catalog and fills other fields only where empty.
 // Real values also replace sampled placeholders (DATA-03). Samples fill empty fields and
 // refresh earlier samples, and never overwrite real values.
-function updateCatalogEntry(existing, { catalogId, names, fill, refresh, sample = {}, rename = false }) {
+function updateCatalogEntry(existing, {
+  catalogId, names, fill, refresh, sample = {}, rename = false, replaceCoordinates = false,
+}) {
   const held = new Set(existing.sampleFields ?? []);
   const $set = { catalogId, ...defined(refresh) };
+  // A row whose coord_source_id names a reviewed lookup replaces the stored coordinates (DATA-07).
+  if (replaceCoordinates && fill.latitude !== undefined && fill.longitude !== undefined) {
+    Object.assign($set, { latitude: fill.latitude, longitude: fill.longitude, coordinateSource: fill.coordinateSource });
+    held.delete('latitude');
+    held.delete('longitude');
+  }
   // Names are kept on re-import, except for a deliberate rename (a pinned catalog_id).
   if (rename && fill.name && fill.name !== existing.name) $set.name = fill.name;
   const $unset = {};

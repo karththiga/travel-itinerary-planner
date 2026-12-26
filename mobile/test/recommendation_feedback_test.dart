@@ -112,6 +112,39 @@ void main() {
     });
   });
 
+  test(
+    'feedback sends the session token when signed in, and ratings',
+    () async {
+      final sent = <http.Request>[];
+      String? token = 'signed-in-token';
+      final repository = TripPlanningRepository(
+        ApiService(
+          MockClient((request) async {
+            sent.add(request);
+            return http.Response('{"recorded":1}', 202);
+          }),
+        ),
+        sessionToken: () => token,
+      );
+      await repository.sendFeedback(_preferences, 'abcdef0123456789', {
+        'a1': RecommendationAction.like,
+      });
+      token = null;
+      await repository.sendFeedback(_preferences, 'abcdef0123456789', {
+        'b2': RecommendationAction.dislike,
+      });
+      expect(sent[0].headers['authorization'], 'Bearer signed-in-token');
+      expect(sent[1].headers.containsKey('authorization'), isFalse);
+      expect(
+        [
+          for (final request in sent)
+            jsonDecode(request.body)['events'][0]['action'],
+        ],
+        ['like', 'dislike'],
+      );
+    },
+  );
+
   test('feedback failures never reach the planner', () async {
     final repository = TripPlanningRepository(
       ApiService(

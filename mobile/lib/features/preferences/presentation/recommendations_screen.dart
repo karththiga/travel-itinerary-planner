@@ -48,6 +48,9 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
   /// Groups this visit's feedback as one traveller session for model training.
   final _sessionId = _newSessionId();
   final _excluded = <String>{};
+
+  /// Thumbs-up or thumbs-down per attraction in this session (REC-04 explicit feedback).
+  final _ratings = <String, RecommendationAction>{};
   List<Recommendation> _items = [];
   bool _loading = false;
   bool _routing = false;
@@ -106,6 +109,13 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
     unawaited(
       widget.repository.sendFeedback(widget.preferences, _sessionId, actions),
     );
+  }
+
+  void _rate(Recommendation item, RecommendationAction rating) {
+    final id = item.attraction.id;
+    if (_ratings[id] == rating) return;
+    setState(() => _ratings[id] = rating);
+    _sendFeedback({id: rating});
   }
 
   Future<void> _createRoute() async {
@@ -263,6 +273,8 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
                         widget.onToggleSaved(item.attraction.bookmarkKey);
                       },
                       onOpen: () => widget.onOpen(item.attraction),
+                      rating: _ratings[item.attraction.id],
+                      onRate: (rating) => _rate(item, rating),
                       onExplain: widget.assistant == null
                           ? null
                           : () => _explain(item),
@@ -323,6 +335,8 @@ class _RecommendationCard extends StatelessWidget {
     required this.onSave,
     required this.onOpen,
     required this.onRemove,
+    required this.onRate,
+    this.rating,
     this.onExplain,
   });
 
@@ -332,6 +346,11 @@ class _RecommendationCard extends StatelessWidget {
   final VoidCallback onOpen;
   final VoidCallback? onRemove;
   final VoidCallback? onExplain;
+
+  /// The traveller's thumbs-up ([RecommendationAction.like]) or thumbs-down
+  /// ([RecommendationAction.dislike]) for this suggestion, if any.
+  final RecommendationAction? rating;
+  final ValueChanged<RecommendationAction> onRate;
 
   @override
   Widget build(BuildContext context) {
@@ -475,6 +494,41 @@ class _RecommendationCard extends StatelessWidget {
                       ],
                     ),
                   ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        rating == null
+                            ? 'Is this a good suggestion?'
+                            : 'Thanks for your feedback',
+                        style: TextStyle(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Good suggestion',
+                      isSelected: rating == RecommendationAction.like,
+                      onPressed: () => onRate(RecommendationAction.like),
+                      icon: const Icon(Icons.thumb_up_outlined),
+                      selectedIcon: const Icon(
+                        Icons.thumb_up,
+                        color: Color(0xFF70CF98),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Not for me',
+                      isSelected: rating == RecommendationAction.dislike,
+                      onPressed: () => onRate(RecommendationAction.dislike),
+                      icon: const Icon(Icons.thumb_down_outlined),
+                      selectedIcon: const Icon(
+                        Icons.thumb_down,
+                        color: exploreOrange,
+                      ),
+                    ),
+                  ],
+                ),
                 Wrap(
                   spacing: 8,
                   children: [

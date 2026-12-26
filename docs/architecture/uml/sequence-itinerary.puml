@@ -1,0 +1,65 @@
+@startuml sequence-itinerary
+!include style.iuml
+title ExploreLanka · Sequence 2: Create My Travel Route → multi-day itinerary → save trip
+autonumber
+skinparam maxMessageSize 250
+
+actor Traveller as U
+box "Flutter app" #FBFDFE
+  participant "Recommendations\nScreen" as UI
+  participant "TripPlanning\nRepository" as Repo
+  participant "ItineraryPreview\nScreen" as Prev
+  participant "SavedTrip\nRepository" as STR
+end box
+box "Express API (Node.js)" #FBFDFE
+  participant "itinerary\nService" as Itin
+  participant "travelTime\nMatrixService" as TT
+  participant "itinerary\nScheduler" as Sch
+  participant "savedTrip\nService" as Save
+end box
+database "MongoDB" as DB
+participant "OSRM\n(car / foot)" as OSRM
+participant "Intelligence\n/route/plan\n(HGS, PyVRP)" as HGS
+
+U -> UI : Create My Travel Route
+UI -> Repo : sendFeedback(all shown → "select")
+UI -> Repo : createRoute(ids)
+Repo -> Itin : POST /api/travel-route\n(recommendationService.orderStops)
+Itin --> Repo : stops in nearest-next order
+UI -> Repo : itinerary(preferences, stopIds)
+Repo -> Itin : POST /api/itineraries
+Itin -> DB : attractionRepository.listByIds(ids)
+DB --> Itin : places
+Itin -> TT : travelFor(places, transport)
+alt OSRM configured and reachable
+  TT -> OSRM : table(places)
+  OSRM --> TT : road durations (minutes)
+else
+  TT -> Sch : estimateMatrix() (distance-based)
+end
+TT --> Itin : travel matrix
+Itin -> HGS : POST /route/plan {tripDays, stops (duration,\nopening hours), travel, dayStart, dayEnd, lunchMinutes}
+activate HGS
+HGS -> HGS : Hybrid Genetic Search:\nassign stops to days, minimise travel + overrun
+HGS --> Itin : days[[ids]], feasible, travel minutes
+deactivate HGS
+alt valid answer (every stop once, right day count)
+  Itin -> Sch : build(dayIds, optimizer = "hgs")
+  Sch -> Sch : settleLateVisits(): move visits that end\nafter closing because of the 12:30–13:30 lunch
+else service down or invalid
+  Itin -> Sch : build(optimizer = "sequential") → splitDays()
+end
+Sch -> Sch : scheduleDay(): start/end times,\ntravel, lunch break, late flags
+Sch --> Itin : Itinerary {days[activities]}
+Itin --> Repo : 200 JSON
+Repo --> UI : Itinerary
+UI -> Prev : open preview (days, times, map)
+Prev --> U : day-by-day plan
+
+U -> Prev : Save trip
+Prev -> STR : save(preferences, stops, itinerary)
+STR -> Save : POST /api/auth/me/trips (Bearer token)
+Save -> DB : push savedTrips[] on users
+Save --> STR : 201 trip
+Prev --> U : saved
+@enduml

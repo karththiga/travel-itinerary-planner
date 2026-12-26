@@ -1,0 +1,236 @@
+@startuml class-domain
+!include style-ea.iuml
+title ExploreLanka · Domain class diagram
+skinparam linetype ortho
+skinparam nodesep 70
+skinparam ranksep 80
+
+class User {
+  A("id : ObjectId")
+  A("email : String")
+  A("fullName : String")
+  A("phoneNumber : String")
+  A("role : traveler | admin")
+  A("passwordHash : String")
+  A("bookmarks : String[]")
+  A("createdAt : Date")
+  --
+  O("signup(fields) : Session")
+  O("login(email, password) : Session")
+  O("logout(token) : void")
+  O("profile(token) : User")
+  O("updateProfile(token, fields) : User")
+  O("setBookmark(token, attractionId, saved) : void")
+  O("listBookmarks(token) : Attraction[]")
+  O("requestPasswordReset(email) : void")
+  O("resetPassword(token, password) : void")
+}
+
+class Session {
+  A("id : ObjectId")
+  A("tokenHash : String")
+  A("expiresAt : Date")
+  A("passwordResetAt : Date")
+  --
+  O("create(user) : String")
+  O("findActiveUser(token) : User")
+  O("revoke(token) : void")
+}
+
+class SavedTrip {
+  A("id : String")
+  A("stops : Attraction[]")
+  --
+  O("list(token) : SavedTrip[]")
+  O("save(token, trip) : SavedTrip")
+  O("remove(token, id) : void")
+  O("setStartDate(token, id, date) : SavedTrip")
+  O("check(token, id) : Proposal")
+  O("accept(token, id, proposalId) : SavedTrip")
+}
+
+class TripPreferences {
+  A("interests : String[]")
+  A("tripDays : Number")
+  A("budget : String")
+  A("groupType : String")
+  A("transport : String")
+  A("startDate : String")
+  A("groupSize : Number")
+  --
+  O("readPreferences(body) : TripPreferences")
+}
+
+class Itinerary {
+  A("startDate : String")
+  A("transport : String")
+  A("optimizer : String")
+  A("dayStart : String")
+  A("dayEnd : String")
+  A("lunch : TimeWindow")
+  A("version : Number")
+  --
+  O("plan(request) : Itinerary")
+  O("build(places, preferences) : Itinerary")
+  O("settleLateVisits(days) : DayPlan[]")
+}
+
+class DayPlan {
+  A("day : Number")
+  A("date : String")
+  --
+  O("scheduleDay(entries, places, travel) : Activity[]")
+}
+
+class Activity {
+  A("id : String")
+  A("attractionId : String")
+  A("start : String")
+  A("end : String")
+  A("travelMinutes : Number")
+  A("status : planned | in-progress | completed | skipped")
+  A("late : Boolean")
+  --
+  O("setStatus(token, tripId, activityId, status) : SavedTrip")
+}
+
+class Proposal {
+  A("id : String")
+  A("baseVersion : Number")
+  A("createdAt : Date")
+  A("solver : cp-sat | greedy")
+  A("status : String")
+  A("disruptions : Disruption[]")
+  A("changes : String[]")
+  --
+  O("describeChanges(before, after) : String[]")
+}
+
+class Attraction {
+  A("id : ObjectId")
+  A("catalogId : String")
+  A("name : String")
+  A("aliases : String[]")
+  A("location : String")
+  A("district : String")
+  A("province : String")
+  A("category : String")
+  A("interests : String[]")
+  A("description : String")
+  A("latitude : Number")
+  A("longitude : Number")
+  A("openingTime : String")
+  A("closingTime : String")
+  A("estimatedVisitDuration : Number")
+  A("entryFee : Number")
+  A("localEntryFee : Number")
+  A("freeAdmission : Boolean")
+  A("environment : Indoor | Outdoor | Both")
+  A("popularityScore : Number")
+  A("avgRating : Number")
+  A("bestMonths : Number[]")
+  A("catalogSource : core | lesser-known")
+  A("archived : Boolean")
+  --
+  O("listAttractions(query) : Attraction[]")
+  O("recommend(preferences) : Attraction[]")
+  O("createAttraction(token, fields) : Attraction")
+  O("updateAttraction(token, id, fields) : Attraction")
+  O("setArchived(token, id, archived) : void")
+}
+
+class Hotel {
+  A("id : ObjectId")
+  A("name : String")
+  A("district : String")
+  A("nightlyRateMinor : Integer")
+  A("active : Boolean")
+  --
+  O("hotels(district) : Hotel[]")
+  O("createHotel(token, fields) : Hotel")
+  O("updateHotel(token, id, fields) : Hotel")
+  O("setHotelActive(token, id, active) : void")
+}
+
+class Booking {
+  A("id : ObjectId")
+  A("type : attraction | itinerary")
+  A("guestName : String")
+  A("guestEmail : String")
+  A("attractionName : String")
+  A("visitDate : String")
+  A("partySize : Number")
+  A("status : pending | confirmed | completed | cancelled")
+  A("requestKey : String")
+  A("createdAt : Date")
+  --
+  O("create(token, request) : Booking")
+  O("review(token, request) : Pricing")
+  O("list(token) : Booking[]")
+  O("updateBookingStatus(token, id, status) : Booking")
+}
+
+class Pricing {
+  A("currency : String")
+  A("admission : Number[]")
+  A("lodging : Number")
+  A("platformFee : Number")
+  A("total : Number")
+  A("demo : Boolean")
+  --
+  O("quote(places, partySize) : Pricing")
+  O("addLodging(pricing, hotel, nights) : Pricing")
+}
+
+class Payment {
+  A("state : String")
+  A("mode : local | sandbox | live")
+  A("method : VISA | MASTER")
+  A("orderId : String")
+  A("expiresAt : Date")
+  A("reference : String")
+  --
+  O("start(token, bookingId) : String")
+  O("submit(orderId, billing) : String")
+  O("notify(payload) : void")
+  O("completeDemo(token, bookingId) : Booking")
+}
+
+class RecommendationFeedback {
+  A("id : ObjectId")
+  A("sessionId : String")
+  A("participant : String")
+  A("action : select | bookmark | remove | like | dislike")
+  A("createdAt : Date")
+  --
+  O("record(input) : Number")
+  O("toTrainingRows(events) : Row[]")
+}
+
+User "+user 1" -left- "+sessions 0..*" Session
+User "+owner 1" *-- "+savedTrips 0..*" SavedTrip
+User "+traveller 0..1" -- "+bookings 0..*" Booking
+User "+bookmarkedBy 0..*" o-- "+bookmarks 0..*" Attraction
+
+SavedTrip "+trips 0..*" o-- "+stops 1..*" Attraction
+SavedTrip "1" *-- "+preferences 1" TripPreferences
+SavedTrip "1" *-- "+proposal 0..1" Proposal
+SavedTrip "1" *-- "+itinerary 0..1" Itinerary
+Proposal "1" *-- "+repaired 1" Itinerary
+Itinerary "1" *-- "+days 1..*\n{ordered}" DayPlan
+DayPlan "1" *-- "+activities 0..*\n{ordered}" Activity
+Attraction "+attraction 1" <-- "+visits 0..*" Activity
+
+Booking "1" *-- "+payment 0..1" Payment
+Booking "+bookings 0..*" --> "+hotel 0..1" Hotel
+Booking "1" *-- "+pricing 1" Pricing
+Booking "+bookings 0..*" --> "+attractions 1..*" Attraction
+
+RecommendationFeedback "+ratings 0..*" --> "1" Attraction
+RecommendationFeedback "1" *-- "+preferences 1" TripPreferences
+
+note bottom of Booking
+  attractions: one place for an attraction
+  booking, every stop for an itinerary booking
+end note
+@enduml

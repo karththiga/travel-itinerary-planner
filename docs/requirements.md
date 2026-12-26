@@ -24,6 +24,7 @@ Acceptance checks cover profile persistence, password confirmation, legacy login
 
 - Launch shows a branded splash before the login screen. Successful login or signup opens Home with five bottom tabs, Home, Explore, Plan, Saved, and Profile.
 - Home uses the ExploreLanka orange, cream, and teal palette. It presents destination search, a Sigiriya feature with a Plan My Trip button, eight interest shortcuts, and illustrated cards for Ella and Galle. When the attractions API has enough places with popularity scores, Home also shows lesser-known discoveries.
+- Lesser-known discovery cards show the catalog photo and any caption, or a destination illustration or landscape placeholder when a photo is unavailable (see UI-16). Acceptance checks cover a photo-backed discovery, a discovery without an image, and tapping either card to search for that attraction in Explore.
 - Search opens Explore and filters the existing attractions catalog. Each interest shortcut opens a dedicated list of places for that interest and offers a labeled destination suggestion when the catalog has no match. Plan My Trip opens the existing preferences form in Plan. Travelers can bookmark featured destinations and view or remove them in Saved (see UI-07). Profile provides account editing and logout (see UI-08).
 - Acceptance checks cover the splash, signup and login landing on Home, bottom navigation, interest filtering, saving and removing a bookmark, opening the Plan tab, and logout from Profile.
 
@@ -298,7 +299,7 @@ Acceptance checks cover profile persistence, password confirmation, legacy login
   - Tourism and Travel Reviews: Sri Lankan Destinations (Taniya Sewwandi, Mendeley Data 2023, CC BY 4.0), which is `Reviews.csv`;
   - the Sri Lankan Tourism Reviews Dataset on Hugging Face (UOM-CSE-E23, CC BY 4.0), which supplied the processed sentiment;
   - the Sri Lanka Tourist Attractions CSV (du1ana, no licence stated);
-  - the Kaggle destination reviews behind the lesser-known candidates;
+  - Travel destinations reviews in Sri Lanka (Nethum D Perera, Kaggle 2024, **CC BY-NC 4.0**), the Google Maps reviews behind the lesser-known candidates;
   - Google Maps lookups and the project's regional seed;
   - Wikipedia, OpenStreetMap, Wikidata, Wikimedia Commons/Flickr photos and Open-Meteo.
 - **Row sources.**
@@ -308,10 +309,14 @@ Acceptance checks cover profile persistence, password confirmation, legacy login
 - **Checks.** The catalog import stops if a CSV names a source id that `sources.csv` does not list, and warns about sources that still have TODO fields. A test checks the project data the same way.
 - **Report table.** `npm run data:sources` prints a Markdown table (or CSV with `--csv`) of every source. It shows the author, licence, link (the DOI when there is one), use, and how many catalog attractions and coordinates each source supplied. Only imported lesser-known places are counted.
 - **Open items.**
-  - The Kaggle dataset's author, link, licence and access date are TODO.
-  - So are the date and person behind the Google Maps lookups.
-  - The du1ana coordinates have no licence: ask the owner, or replace the 17 coordinates (14 places) before publishing.
-- **Acceptance checks:** ids split on semicolons; unknown ids reported; TODO sources listed; required columns and unique ids enforced; usage counted once per row; every id in the project data listed.
+  - The Kaggle dataset's download date is TODO, as are the date and person behind the Google Maps lookups.
+  - The Kaggle data is licensed NonCommercial: its 164 lesser-known attractions may be used for the academic project, but not in a commercial release.
+  - The du1ana data has no licence. On 2026-12-10, 11 of its 17 coordinates were replaced by reviewed OpenStreetMap coordinates. The other 6 (St Clair's Falls, St Anthony's Church, Kirinda Beach, Sakkotei Cape, Kayts Island Fort, Pesalai Beach) still need a manual coordinate, or the owner's permission. The 14 attraction names still come from du1ana and are cited.
+- **Replacing a dataset's coordinates.**
+  - `node scripts/fetchAttractionCoordinates.js --replace <source_id>` looks up new coordinates for every row whose `coord_source_id` is that source. It writes them to `data/coordinateReplacementReview.csv`, with the distance from the current coordinate.
+  - `--apply --replace <source_id>` writes the approved ones into `attractions.csv` with `coord_source_id` `openstreetmap` or `wikidata`.
+  - The import then replaces the stored coordinates and credits OpenStreetMap or Wikidata. It warns about rows that name a lookup source without a reviewed entry.
+- **Acceptance checks:** ids split on semicolons; a row naming a reviewed lookup replacing stored coordinates (and being reported when its reviewed entry is missing); unknown ids reported; TODO sources listed; required columns and unique ids enforced; usage counted once per row; every id in the project data listed.
 
 ## REC-04 Cold-start relevance with SBERT and TabPFN
 
@@ -319,6 +324,14 @@ Acceptance checks cover profile persistence, password confirmation, legacy login
 - One request ranks all candidates. The REC-01 and UI-11 filters, MMR diversity, lesser-known boost, removals, and regeneration still apply. The service score replaces only the interest-tag share. Cards can show model reasons, for example a similar description or predicted relevance. If the service is unavailable, slow, or incomplete, recommendations use the REC-01 tag ranking. The response states which source ranked the list.
 - The app records implicit feedback by recommendation session. Stops kept in a travel route and bookmarked suggestions count as relevant, and removed suggestions count as not relevant. Feedback never blocks planning. Training combines this feedback with the user-supplied labeled CSV, keeps each traveler in only one split, and reports ROC AUC and NDCG@5 on held-out travelers against SBERT and tag-matching baselines. It also saves held-out calibration predictions for CTX-01.
 - Acceptance checks cover cached and normalized embeddings, features for unknown and sampled values, cold-start ranking and reasons, stale-model rejection, the ranking endpoint, the labeled CSV format, the minimum data requirement, traveler-disjoint splits, NDCG, real TabPFN fine-tuning (opt-in), ranking with service scores, each fallback case, feedback validation and labels, and the Flutter feedback request.
+- Follow-up (2026-12-14): an offline experiment (`npm run relevance:ensemble`) tests whether combining TabPFN with LightGBM improves relevance. It uses the same labels, features and traveler split as training. It compares TabPFN, LightGBM, logistic regression, their mean and rank mean, a weighted blend and a stacked model, with SBERT and tag matching as baselines. It reports ROC AUC and NDCG@5 on the held-out travelers, with 95% intervals from resampling travelers and each model's ROC AUC gain over TabPFN. Ensemble weights are chosen on the calibration travelers, never the test travelers. The live service is unchanged. Acceptance: blend weights favour the informative model, stacking learns to trust it, intervals resample travelers and pair the gain, every model is scored on test travelers only, a TabPFN model from another split is refused, and TabPFN scores are cached per model version.
+- Follow-up (2026-12-21): `npm run relevance:cv` evaluates the relevance model with 5-fold cross-validation grouped by traveller, so every label is scored once by a model that never saw that traveller. This replaces the single 15% test split when there are few labels, such as early in the user study. It reports ROC AUC and NDCG@5 over all labels with 95% intervals, the paired gain over the SBERT and tag-match baselines, each fold's ROC AUC, and results per label source (reviews, app). It saves no model, so the live service is unaffected. Acceptance: each traveller is held out in exactly one fold, every label gets one prediction, intervals contain the estimate, sources are reported separately, and too few travellers for the folds is refused.
+- Follow-up (2026-12-14, user study preparation): real users will provide preference labels for retraining.
+  - Each recommendation card asks "Is this a good suggestion?" with a thumbs up (Good suggestion) and a thumbs down (Not for me). A rating is sent at once as explicit feedback: thumbs up counts as relevant, thumbs down as not relevant. Changing the rating sends the new one, and the latest action per session and attraction is the label, as before. After rating, the card says "Thanks for your feedback".
+  - Feedback from a signed-in traveller carries an anonymous participant ID, so all of one person's planning sessions stay in the same training split. Without a valid session, feedback is still recorded by session. No account ID, email or name is stored with feedback or written to the export.
+  - Feedback keeps the group size when the traveller chose one.
+  - The export reports how many travellers the labels come from.
+  - Acceptance: group size is kept and validated; thumbs up and thumbs down are accepted and labelled 1 and 0; the pseudonym is stable per account and does not contain the account ID; signed-in feedback stores it and anonymous feedback does not; labels are grouped by participant across sessions; the app sends the session token with feedback only when signed in; tapping thumbs up shows the thanks message and sends a like with the group size.
 
 ## REC-05 Exposure-fair stochastic recommendations
 
@@ -410,6 +423,7 @@ Acceptance checks cover profile persistence, password confirmation, legacy login
   - Express: the HGS assignment and order are used and timed by the scheduler; the request carries visit minutes, opening hours, the travel matrix, and the lunch length; an unavailable service and each kind of invalid answer fall back to the even split; unexpected errors are not hidden; trips saved earlier are not re-optimized.
   - App: the itinerary records whether it was optimized.
 - This milestone covers planning chosen stops. Comparing HGS with an OR-Tools Guided Local Search baseline is a separate milestone. Follow-up (ROUTE-05): the comparison is done offline.
+- Follow-up (2026-12-11): a visit is no longer shown after closing time just because the lunch break pushed an earlier visit later. If the optimized plan leaves a visit running late once lunch (12:30–13:30) is kept free, the server moves that visit to the day and position where it fits, preferring fewer late visits, then fewer minutes late, then less travel. Visits that cannot fit anywhere, for example a visit longer than the attraction's opening hours, stay in the plan marked as possibly running late. Acceptance: the demo trip (a museum closing at 17:00, planned for 17:34) is re-planned with no late visit; a plan with no late visits keeps the optimizer's order; an unfixable late visit is kept and marked.
 
 ## ROUTE-05 HGS against an OR-Tools Guided Local Search baseline
 

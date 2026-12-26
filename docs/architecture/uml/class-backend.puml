@@ -1,0 +1,206 @@
+@startuml class-backend
+!include style.iuml
+!include style-ea.iuml
+title ExploreLanka · Class diagram 1 of 3: Express backend\ncontrollers → services → repositories → models
+left to right direction
+skinparam nodesep 14
+skinparam ranksep 110
+hide empty members
+skinparam classAttributeIconSize 0
+
+package "Controllers «HTTP handlers»" as C {
+  class recommendationController <<module>> {
+    +recommend(req, res)
+    +route(req, res)
+  }
+  class itineraryController <<module>> {
+    +plan(req, res)
+  }
+  class savedTripController <<module>> {
+    +list() / save() / remove()
+    +setStartDate() / setActivityStatus()
+    +check() / accept()
+  }
+  class feedbackController <<module>> {
+    +submit(req, res)
+  }
+  class assistantController <<module>> {
+    +chat(req, res)
+    +explain(req, res)
+  }
+  class authController <<module>> {
+    +signup() / login() / logout()
+    +profile() / updateProfile()
+    +setBookmark() / listBookmarks()
+    +readToken(req) : String
+  }
+  class bookingController <<module>> {
+    +list() / create() / hotels()
+    +review() / checkout() / completeDemo()
+  }
+  class adminController <<module>> {
+    +attractions, hotels, bookings CRUD
+    +listPayments() / report()
+  }
+}
+
+package "Services «business logic»" as S {
+  class recommendationService <<module>> {
+    +readPreferences(body) : Preferences
+    +recommend(preferences) : Result
+    +orderStops(ids) : Stop[]
+    -intelligenceScores(...)
+    -MMR fallback shortlist
+  }
+  class itineraryService <<module>> {
+    +plan(body) : Itinerary
+    +forPlaces(places, preferences) : Itinerary
+    -optimizeDays(...) : dayIds
+  }
+  class itineraryScheduler <<module>> {
+    +build(...) : Itinerary
+    +scheduleDay(...) : Activity[]
+    +settleLateVisits(...) : dayIds
+    +greedyRepair(...) : Plan
+  }
+  class activeTripService <<module>> {
+    +check(token, tripId) : Proposal
+    +accept(token, tripId, proposalId)
+    +setStatus() / setStartDate()
+  }
+  class disruptionService <<module>> {
+    +detect(itinerary, places, weather) : Disruption[]
+    +forbiddenDays(...) : Number[]
+  }
+  class feedbackService <<module>> {
+    +readFeedback(body)
+    +participantFor(token) : String
+    +record(input) : Number
+    +toTrainingRows(events)
+  }
+  class assistantService <<module>> {
+    +chat(input) : Answer
+    +explain(input) : Explanation
+    +templateExplanation(...)
+  }
+  class authService <<module>> {
+    +signup() / login() / logout()
+    +profile(token) : User
+    +optionalUserId(token) : String
+    +requestPasswordReset() / resetPassword()
+  }
+  class savedTripService <<module>> {
+    +list() / save() / remove()
+  }
+  class bookingService <<module>> {
+    +create(token, body) : Booking
+    +list() / review() / hotels()
+  }
+  class bookingPaymentService <<module>> {
+    +start(token, id) : checkoutUrl
+    +notify(body) : Boolean
+    +completeDemo(...)
+  }
+  class adminService <<module>> {
+    +requireAdmin(token)
+    +create/updateAttraction()
+    +createBooking() / report()
+  }
+  class weatherService <<module>> {
+    +forTrip(preferences, places) : Forecast
+  }
+  class travelTimeMatrixService <<module>> {
+    +buildMatrix() / roadRouteForAttractions()
+  }
+  class intelligenceClient <<HTTP adapter>> {
+    +post(path, body) : JSON
+    timeoutMs
+    throws IntelligenceUnavailableError
+  }
+  class openMeteoClient <<HTTP adapter>>
+  class osrmClient <<HTTP adapter>>
+  class passwordResetEmail <<HTTP adapter>>
+}
+
+package "Repositories «Mongoose queries»" as R {
+  class attractionRepository <<module>> {
+    +list() / listByIds(ids)
+    +listForAdmin() / create() / update()
+  }
+  class userRepository <<module>>
+  class sessionRepository <<module>> {
+    +findActiveUser(tokenHash, now)
+  }
+  class bookingRepository <<module>>
+  class hotelRepository <<module>>
+  class feedbackRepository <<module>> {
+    +record(events) / listAll()
+  }
+}
+
+package "Models «Mongoose schemas»" as M {
+  class User
+  class Session
+  class Attraction
+  class Booking
+  class Hotel
+  class RecommendationFeedback
+}
+
+recommendationController ..> recommendationService
+itineraryController ..> itineraryService
+savedTripController ..> savedTripService
+savedTripController ..> activeTripService
+feedbackController ..> feedbackService
+feedbackController ..> authController : readToken
+assistantController ..> assistantService
+authController ..> authService
+bookingController ..> bookingService
+bookingController ..> bookingPaymentService
+adminController ..> adminService
+
+recommendationService ..> attractionRepository
+recommendationService ..> weatherService
+recommendationService ..> intelligenceClient : /recommend/rank
+itineraryService ..> itineraryScheduler
+itineraryService ..> travelTimeMatrixService
+itineraryService ..> intelligenceClient : /route/plan (HGS)
+activeTripService ..> disruptionService
+activeTripService ..> itineraryScheduler
+activeTripService ..> intelligenceClient : /repair/plan (CP-SAT)
+activeTripService ..> userRepository
+assistantService ..> intelligenceClient : /assistant/chat, /explain
+assistantService ..> weatherService
+assistantService ..> attractionRepository
+savedTripService ..> userRepository
+savedTripService ..> itineraryService
+bookingService ..> attractionRepository
+bookingService ..> authService
+bookingPaymentService ..> bookingService
+feedbackService ..> authService
+feedbackService ..> feedbackRepository
+authService ..> userRepository
+authService ..> sessionRepository
+authService ..> passwordResetEmail
+bookingService ..> bookingRepository
+bookingService ..> hotelRepository
+bookingPaymentService ..> bookingRepository
+adminService ..> attractionRepository
+adminService ..> hotelRepository
+adminService ..> bookingRepository
+weatherService ..> openMeteoClient
+travelTimeMatrixService ..> osrmClient
+
+attractionRepository ..> Attraction
+userRepository ..> User
+sessionRepository ..> Session
+bookingRepository ..> Booking
+hotelRepository ..> Hotel
+feedbackRepository ..> RecommendationFeedback
+
+note as N1
+  JavaScript modules are drawn as classes «module»:
+  their exported functions are the public operations.
+  Dashed arrow = depends on / calls.
+end note
+@enduml

@@ -75,11 +75,19 @@ class ApiService {
         .timeout(const Duration(seconds: 15));
   }
 
-  Future<http.Response> planTrip(String endpoint, Map<String, Object> fields) {
+  /// Trip planning calls. [token] is sent only where sign-in is optional, such as feedback.
+  Future<http.Response> planTrip(
+    String endpoint,
+    Map<String, Object> fields, {
+    String? token,
+  }) {
     return _client
         .post(
           Uri.parse('$apiBaseUrl/api/$endpoint'),
-          headers: {'Content-Type': 'application/json'},
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': ?(token == null ? null : 'Bearer $token'),
+          },
           body: jsonEncode(fields),
         )
         .timeout(const Duration(seconds: 15));

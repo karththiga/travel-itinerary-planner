@@ -1,0 +1,108 @@
+@startuml use-case
+!include style.iuml
+title ExploreLanka · Use case diagram
+left to right direction
+skinparam packageStyle rectangle
+skinparam nodesep 18
+skinparam ranksep 70
+
+actor Traveller as T
+actor Administrator as A
+
+rectangle "ExploreLanka system" as SYS {
+  rectangle "Account" as PA {
+    usecase "Sign up / Log in" as UC_Auth
+    usecase "Reset password" as UC_Reset
+    usecase "Manage profile" as UC_Profile
+  }
+  rectangle "Discover" as PD {
+    usecase "Browse and search\nattractions" as UC_Browse
+    usecase "View attraction\ndetails" as UC_Details
+    usecase "Bookmark\nattraction" as UC_Bookmark
+  }
+  rectangle "Plan a trip" as PP {
+    usecase "Get recommendations" as UC_Rec
+    usecase "Enter trip preferences" as UC_Prefs
+    usecase "Rank candidates\n(relevance, context,\nfairness, diversity)" as UC_Rank
+    usecase "Use trip-date\nweather forecast" as UC_Weather
+    usecase "Regenerate\nsuggestions" as UC_Regen
+    usecase "Remove a suggestion" as UC_Remove
+    usecase "Rate a suggestion\n(thumbs up / down)" as UC_Rate
+    usecase "Ask Why this?" as UC_Why
+    usecase "Create travel route\nand day itinerary" as UC_Route
+    usecase "View day route map" as UC_Map
+    usecase "Save trip" as UC_Save
+  }
+  rectangle "Travel" as PT {
+    usecase "Follow a saved trip" as UC_Follow
+    usecase "Check for changes\n(weather, closures)" as UC_Check
+    usecase "Accept repaired plan" as UC_Accept
+    usecase "Chat with travel\nassistant" as UC_Chat
+  }
+  rectangle "Book" as PB {
+    usecase "Book attraction or\nitinerary with hotel" as UC_Book
+    usecase "Pay by card" as UC_Pay
+    usecase "View booking history" as UC_History
+  }
+  rectangle "Administer (admin dashboard)" as PM {
+    usecase "Manage attractions" as UC_AdmAttr
+    usecase "Manage hotels" as UC_AdmHotel
+    usecase "Manage bookings" as UC_AdmBook
+    usecase "View payments\nand reports" as UC_AdmReport
+  }
+}
+
+actor "Open-Meteo\n(weather API)" as W <<system>>
+actor "PayHere\n(payment gateway)" as P <<system>>
+actor "Resend\n(email)" as E <<system>>
+actor "Ollama LLM\n(local model)" as L <<system>>
+
+' Traveller
+T -- UC_Auth
+T -- UC_Profile
+T -- UC_Browse
+T -- UC_Bookmark
+T -- UC_Rec
+T -- UC_Regen
+T -- UC_Remove
+T -- UC_Rate
+T -- UC_Why
+T -- UC_Route
+T -- UC_Save
+T -- UC_Follow
+T -- UC_Check
+T -- UC_Chat
+T -- UC_Book
+T -- UC_History
+
+' Relationships between use cases
+UC_Auth <.. UC_Reset : <<extend>>
+UC_Browse <.. UC_Details : <<extend>>
+UC_Rec ..> UC_Prefs : <<include>>
+UC_Rec ..> UC_Rank : <<include>>
+UC_Rank <.. UC_Weather : <<extend>>
+UC_Rec <.. UC_Regen : <<extend>>
+UC_Route <.. UC_Map : <<extend>>
+UC_Check <.. UC_Accept : <<extend>>
+UC_Book <.. UC_Pay : <<extend>>
+
+' External systems
+UC_Reset -- E
+UC_Weather -- W
+UC_Check -- W
+UC_Pay -- P
+UC_Why -- L
+UC_Chat -- L
+
+' Administrator
+A -- UC_AdmAttr
+A -- UC_AdmHotel
+A -- UC_AdmBook
+A -- UC_AdmReport
+
+' Layout hints
+PA -[hidden]- PD
+PD -[hidden]- PB
+PP -[hidden]- PT
+PT -[hidden]- PM
+@enduml

@@ -118,6 +118,7 @@ void main() {
       'category': 'Nature',
     };
     var recommendationRequests = 0;
+    final feedback = <http.Request>[];
     var restoreRequests = 0;
     Map<String, dynamic> plan({
       String? date,
@@ -405,6 +406,10 @@ void main() {
             }),
             200,
           );
+        case '/api/recommendations/feedback':
+          expect(request.method, 'POST');
+          feedback.add(request);
+          return http.Response('{"recorded":1}', 202);
         case '/api/travel-route':
           expect(request.method, 'POST');
           expect(jsonDecode(request.body), {
@@ -663,12 +668,28 @@ void main() {
     await tester.tap(find.byTooltip('Save attraction'));
     await tester.pumpAndSettle();
     expect(bookmarks, contains("attraction:${firstPlace['_id']}"));
+    await tester.ensureVisible(find.byTooltip('Good suggestion'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Good suggestion'));
+    await tester.pumpAndSettle();
+    expect(find.text('Thanks for your feedback'), findsOneWidget);
+    final rated = feedback.last;
+    expect(rated.headers['authorization'], 'Bearer token');
+    expect(jsonDecode(rated.body)['events'], [
+      {'attractionId': firstPlace['_id'], 'action': 'like'},
+    ]);
+    expect(jsonDecode(rated.body)['preferences']['groupSize'], 5);
     await tester.tap(find.text('Remove suggestion'));
     await tester.pumpAndSettle();
     expect(find.text('Delft Island'), findsNothing);
     await tester.tap(find.text('Regenerate suggestions'));
     await tester.pumpAndSettle();
     expect(find.text('North Coast'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Added 1 new suggestion.'),
+      160,
+      scrollable: find.byType(Scrollable).last,
+    );
     expect(find.text('Added 1 new suggestion.'), findsOneWidget);
     await tapVisible(find.text('Regenerate suggestions'));
     expect(

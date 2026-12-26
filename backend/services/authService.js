@@ -112,6 +112,13 @@ async function profile(token) {
   return user;
 }
 
+// The signed-in user's id, or null without a valid session, for requests where sign-in is optional.
+async function optionalUserId(token) {
+  if (!token) return null;
+  const user = await sessions.findActiveUser(hashToken(token), new Date());
+  return user?.id ?? null;
+}
+
 async function updateProfile(token, body) {
   const user = await profile(token);
   const fields = profileFields(body, 'INVALID_PROFILE');
@@ -210,4 +217,4 @@ async function logout(token) {
   await sessions.revoke(hashToken(token));
 }
 
-module.exports = { signup, login, profile, updateProfile, listBookmarks, setBookmark, logout, requestPasswordReset, resetPassword, AuthError };
+module.exports = { signup, login, profile, optionalUserId, updateProfile, listBookmarks, setBookmark, logout, requestPasswordReset, resetPassword, AuthError };

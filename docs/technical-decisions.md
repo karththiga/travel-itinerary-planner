@@ -1,5 +1,101 @@
 # Technical decisions
 
+## 2026-12-21 · Grouped cross-validation for the relevance model · REC-04
+
+- **Why.** `train.py` measures ROC AUC on one 15% test split. Using the Hanley & McNeil (1982) standard error, whose ±0.042 for the current test set (225 relevant, 900 not) matches the ±0.041 from the ensemble bootstrap, 500 study labels would leave 75 test rows and an interval of about ±0.13, too wide to tell TabPFN (0.63) from random. Cross-validation scores every label once, so the same labels give a much narrower interval.
+- **Design.** `intelligence/relevance/cross_validate.py` (`npm run relevance:cv -- --folds 5`).
+  - `GroupKFold(shuffle=True, random_state=0)` keeps each traveller in one fold. A participant pseudonym groups all of one person's study sessions.
+  - Each fold fine-tunes a fresh TabPFN on the other folds and predicts the held-out fold. It reuses `train.load_examples`, `train.build_dataset` and `train.default_classifier`.
+  - Pooled out-of-fold ROC AUC and NDCG@5 come with 1,000 bootstrap rounds over travellers (`ensemble_eval.bootstrap`), including the paired gain of TabPFN over SBERT and tag matching.
+  - It also reports per-fold ROC AUC (mean and standard deviation) and per-source results when labels come from reviews and the app.
+  - Results go to `artifacts/cross_validation.json`. No model is saved, so it cannot change what the service loads.
+  - `train.py` is unchanged: it still trains, saves and calibrates the deployable model on its 70/15/15 split.
+- **Trade-offs.** Each fold fine-tunes TabPFN, so 5 folds take about 5 times one training run: 1,947 s for 7,500 rows at 1 epoch. Pooled out-of-fold scores combine five slightly different models; the per-fold scores show how much they differ. Folds train on 80% of the travellers against 70% in `train.py`, so cross-validated scores can be slightly higher. Labels from one person are correlated, so a study with few people will have wider intervals than the row count suggests; that is why the bootstrap resamples travellers.
+- **Baseline result** (review labels: 7,500 rows, 1,500 travellers, 1 epoch per fold, since 10 epochs added nothing on 2026-12-14). Files are in `artifacts/cross-validation-2026-12-21/`.
+
+  | Scorer | ROC AUC [95% CI] | NDCG@5 | TabPFN gain [95% CI] |
+  | --- | --- | --- | --- |
+  | TabPFN | 0.6492 [0.631, 0.666] | 0.6895 | – |
+  | SBERT | 0.5817 [0.567, 0.597] | 0.6399 | +0.053 to +0.081 |
+  | Tag match | 0.5811 [0.566, 0.596] | 0.5223 | +0.054 to +0.082 |
+
+  TabPFN ROC AUC per fold: 0.6467, 0.6461, 0.6614, 0.6497, 0.6427 (mean 0.6493, sd 0.0072). The interval is about ±0.018, against ±0.041 on the single test split (0.6326), which lies just inside the new interval. TabPFN's gain over both baselines is clearly above zero.
+- **Tests.** `intelligence/tests/test_cross_validate.py`, with no API changes. New npm script `relevance:cv`.
+
+## 2026-12-14 · Feedback for the user study: ratings, participants, group size · REC-04, CTX-01
+
+- **Why.** The supervisor's plan is to give the app to users and retrain the relevance model on their preferences. The review labels lack budget, trip length and transport, and that mismatch is the main limit found in the epoch and ensemble experiments. App feedback has all three. Before the study, three gaps in the feedback pipeline were closed.
+- **Participants.** Feedback was grouped by recommendation session (a random ID per visit to the screen), so one person planning three trips counted as three travellers and could appear in both the training and test splits. `POST /api/recommendations/feedback` now reads an optional `Authorization: Bearer` token.
+  - `authService.optionalUserId` resolves it without failing on a missing or expired session.
+  - `feedbackService.participantFor` stores `participant: "p-" + the first 16 hex characters of SHA-256("explorelanka-feedback:" + user ID)`.
+  - `toTrainingRows` uses the participant as `travellerId` when present, otherwise the session.
+  - The pseudonym is one-way and stable, and the export has no account ID, email or name. It is pseudonymous, not anonymous: anyone with access to the users collection could recompute it. A keyed hash (HMAC with a secret) would prevent that and is a small follow-up if the ethics review asks for it.
+  - Feedback without a session is still recorded by session, so the endpoint stays public, and feedback still never blocks planning.
+- **Group size.** `readFeedback` dropped `groupSize`, although the app sent it. It is now validated (1–50) and stored, so `fee_share` uses the real group size in training.
+- **Explicit ratings.** Implicit actions are noisy: a removal can mean "already visited". New actions `like` (label 1) and `dislike` (label 0) come from thumbs on each card. The latest action per session and attraction still wins.
+- **App.**
+  - `AuthRepository.sessionToken` exposes the current unexpired token.
+  - `TripPlanningRepository` takes an optional `sessionToken` reader, wired in `lib/app/travel_app.dart`, and sends it with feedback only.
+  - `ApiService.planTrip` gains an optional `token`.
+  - `RecommendationAction` adds `like` and `dislike`.
+- **API change.** Feedback actions are `select|bookmark|remove|like|dislike`, `preferences.groupSize` is optional, and an optional bearer token is accepted. `recommendationfeedbacks` gains optional `participant` (indexed) and `preferences.groupSize`. Existing events stay valid.
+- **Before the study.** The collection holds 31 events from development testing. They should be deleted before real users start, so test clicks do not become labels. They are not deleted automatically. A university ethics approval and a consent screen are likely needed before collecting data from users.
+- **Tests.** `test/recommendationFeedback.test.js` (group size, ratings, pseudonym, participant grouping, signed-in endpoint), `mobile/test/recommendation_feedback_test.dart` (token and ratings), and the end-to-end widget test (thumbs up sends a like with the token and group size).
+
+## 2026-12-14 · TabPFN epochs and a TabPFN + LightGBM ensemble · REC-04
+
+- **Question.** Can more fine-tuning epochs, or combining TabPFN with other models, raise the test ROC AUC of 0.633 (supervisor's question)?
+- **Epochs.** Two runs on the same data and split (learning rate 1e-5, early stopping, 1,500 s limit). Logs are in `artifacts/epoch-comparison-2026-12-14/`.
+
+  | Epochs | Best validation ROC AUC | Test ROC AUC | Test NDCG@5 | Time |
+  | --- | --- | --- | --- | --- |
+  | 0 (pre-trained only) | 0.6205 | – | – | – |
+  | 1 | 0.6335 | 0.6326 | 0.6793 | 452 s |
+  | 10 | 0.6385 (epoch 4) | 0.6319 | 0.6743 | 1,406 s |
+
+  Validation levels off at about 0.637 after 3–4 epochs, and the test score does not improve. The 10-epoch run matches the 8 Dec run exactly, which confirms that run used the 10-epoch default. Fine-tuning itself adds about 0.013. `train.py` keeps 10 epochs as the default.
+- **Ensemble.** `intelligence/relevance/ensemble_eval.py` (`npm run relevance:ensemble -- --tabpfn-model DIR`) is an offline experiment only.
+  - It rebuilds the dataset and split with `train.build_dataset` and `train.split_travellers`. These were extracted from `train.train` without changing its behaviour; `train.load_examples` was extracted from `main`.
+  - It reuses a saved TabPFN model and refuses one whose saved row counts or feature list differ.
+  - LightGBM (learning rate 0.03, 15 leaves, at least 40 rows per leaf, row and column subsampling 0.8) is trained on the training travellers. Its tree count comes from 5-fold cross-validation grouped by traveller, with early stopping at 100 rounds.
+  - Logistic regression uses median imputation with missing flags and standardisation.
+  - Blend weights (0 to 1 in steps of 0.05) and the stacked logistic regression over the base models' log-odds are fitted on the calibration travellers. The test travellers are used only for the final scores.
+  - Intervals: 1,000 bootstrap rounds over test travellers. Each round also gives the paired ROC AUC gain over TabPFN.
+- **Results** (1-epoch model; 1,125 test rows, 225 travellers; `artifacts/ensemble_eval.json`):
+
+  | Model | ROC AUC [95% CI] | Gain over TabPFN [95% CI] | NDCG@5 |
+  | --- | --- | --- | --- |
+  | TabPFN | 0.6326 [0.591, 0.673] | – | 0.6793 |
+  | LightGBM (91 trees) | 0.6212 [0.582, 0.662] | −0.0114 [−0.027, +0.004] | 0.6706 |
+  | Logistic regression | 0.5825 [0.547, 0.621] | −0.0501 [−0.087, −0.014] | 0.6349 |
+  | Mean of TabPFN and LightGBM | 0.6295 | −0.0031 [−0.011, +0.005] | 0.6771 |
+  | Rank mean | 0.6277 | −0.0049 [−0.013, +0.003] | 0.6778 |
+  | Weighted blend (weight on TabPFN 1.0) | 0.6326 | 0.0000 | 0.6793 |
+  | Stack of TabPFN, LightGBM and logistic regression | 0.6354 [0.595, 0.677] | +0.0028 [−0.009, +0.015] | 0.6796 |
+  | SBERT | 0.5729 | −0.0597 [−0.098, −0.022] | 0.6127 |
+  | Tag match | 0.5884 | −0.0442 [−0.080, −0.009] | 0.5179 |
+
+- **Interpretation.**
+  - No ensemble improves on TabPFN by a measurable amount. The best, stacking, gains 0.003, and its interval includes zero; 68% of the bootstrap rounds show a gain.
+  - The blend gives TabPFN the full weight, and the stack's weights are 1.56 for TabPFN, −0.17 for LightGBM and −0.53 for logistic regression: on the calibration travellers the other models add nothing TabPFN lacks.
+  - All learned models agree (0.62–0.63). The limit is the proxy labels and the training rows' unknown budget, trip length and transport, not the learner.
+  - TabPFN does beat SBERT and tag matching with intervals that exclude zero. Live ranking stays on SBERT, as decided on 8 Dec.
+- **macOS issue.** With PyTorch loaded first (SBERT, TabPFN), multi-threaded LightGBM loads Homebrew's OpenMP as a second runtime and crashes with a segmentation fault (exit 139). LightGBM runs with `n_jobs=1`, which takes a few seconds on 5,250 rows.
+- **Configuration.**
+  - `lightgbm==4.7.0` was added to `requirements-intelligence.txt`; it was already installed as a dependency of `tabpfn`. On macOS it needs `brew install libomp`.
+  - New npm script `relevance:ensemble`.
+  - TabPFN takes about 5 minutes on CPU to score the 2,250 calibration and test rows, so the scores are cached in `artifacts/ensemble_tabpfn_scores.npz`, keyed by model version.
+- **Tests.** `intelligence/tests/test_ensemble_eval.py`, with no API changes.
+
+## 2026-12-11 · Late visits caused by the fixed lunch break · ROUTE-04, ADAPT-01
+
+- **Problem.** HGS models lunch as 60 free minutes in each day's duration budget, because PyVRP has no fixed break. The Express scheduler (`itineraryScheduler.scheduleDay`), which produces the times shown, keeps 12:30–13:30 free and moves a visit that would overlap it to 13:30. A day HGS judged feasible could then end after closing time. Demo trip of 14 Dec: Themali kaan falls, Deduru Oya (113 min), Dutch Museum (closes 17:00). HGS timed the museum at 15:07, but the scheduler showed 17:34–18:34, marked late, while HGS reported `overrunMinutes: 0`.
+- **Decision.** `itineraryScheduler.settleLateVisits` runs in `build()` whenever an optimizer assignment (`dayIds`) is given. While any visit is late under the scheduler's rules, it tries every late visit at every position on every day and applies the single move that most improves (late visits, minutes past closing or 18:30, travel minutes), compared lexicographically. It stops when no move improves or after 2 × stops rounds. A plan with no late visit is returned unchanged, so HGS's order is kept whenever it is valid.
+- **Why in Express.** The scheduler owns the timing rules that the app shows and that ADAPT-01 repair uses, so the check uses the same rules. Modelling the fixed break in PyVRP would need time-window splitting per stop, and the Python service would duplicate the scheduler's timing.
+- **Trade-offs.** It is a local search after HGS, not a joint optimisation, so it can add travel. The demo trip moves the museum to 09:00 on day 2, adding 43 travel minutes, with no late visit. At most 12 stops keeps the search under a millisecond. Trips saved earlier and the even-split fallback are not changed.
+- **Measured.** On 60 sampled trips through the live HGS service, late visits fell from 12 to 8. The remaining cases cannot be fixed by reordering: a visit longer than its opening window (Bar Reef 330 min in 06:30–09:00, Delft Island 330 min in 10:00–14:00), and Wilpattu (300 min), which the fixed lunch pushes to 13:30 and past 18:00. Letting long visits include lunch would change the lunch rule shared with CP-SAT repair, so it is left as a follow-up.
+- **Tests.** `test/itineraryLunch.test.js` covers the demo case, an unchanged valid plan, and unfixable lateness. `test/activeTrip.test.js` hard-coded a start date of 2026-12-09, which `plan()` rejects from 2026-12-11 on, so that test now plans without a start date. No API or configuration changes.
+
 ## 2026-12-09 · Multi-day itinerary planning with Hybrid Genetic Search (PyVRP) · ROUTE-04, ADAPT-01, ROUTE-03, UI-12, INFRA-01
 
 - **Why HGS.** The ADAPT-01 itinerary split a straight-line nearest-neighbour order evenly over the days, so day boundaries ignored road times, visit lengths, and opening hours. Assigning stops to days and ordering them is a vehicle routing problem with time windows. Hybrid Genetic Search (Vidal et al.) is a state-of-the-art metaheuristic for it, and PyVRP 0.14.1 is a maintained, open-source implementation with prebuilt wheels (including Apple Silicon) and a Python API that fits the intelligence service.
@@ -276,7 +372,7 @@
 - The cold-start score is 0.6 × cosine to the mean selected-interest vector, rescaled min–max across the candidate set because absolute SBERT cosines are compressed, plus 0.4 × the interest-tag fraction. These weights are initial heuristics and should be evaluated against labels. Candidate eligibility still requires a tag match, as in REC-03, so the score reorders candidates and adds no new matches. Allowing description-only matches can be evaluated later.
 - The model uses `tabpfn==10.3.0` `FinetunedTabPFNClassifier`, pinned to `ModelVersion.V2`. Later TabPFN versions require interactive browser license acceptance before downloading weights, which an unattended service cannot perform. It runs on CPU with learning rate 1e-5, 15% validation with early stopping, 10 epochs by default, and a 600 s limit. Its 31 features include three SBERT cosines, tag fraction, fee × group size divided by budget (NaN when unknown, which TabPFN accepts), visit hours per day, trip days, log budget, log popularity, rating, sampled-rating and sampled-share flags, and environment, group, and transport one-hot values. `save_fitted_tabpfn_model` omits model weights, which would discard fine-tuning, so the complete estimator is stored with joblib (`artifacts/relevance/tabpfn.joblib`, about 58 MB) together with `model.json`. The service ignores a saved model when its `featureNames` differ from the code. A model is loaded at start-up or with POST `/recommend/reload`. [TabPFN](https://www.nature.com/articles/s41586-024-08328-6)
 - Labels come from the user-supplied `backend/data/labelled/preference_relevance.csv`, with header `traveller_id, interests (pipe-separated), trip_days, budget_lkr, group_type, transport, group_size (optional), attraction_id (catalog ID such as A001 or Mongo ID), label (0/1)`, and from app feedback. A header-only template is provided, without synthetic rows. `npm run relevance:train` requires at least 30 rows, 6 travelers, and both classes. It splits travelers with `GroupShuffleSplit` into 70% training, 15% calibration, and 15% test, then reports ROC AUC and per-traveler NDCG@5 for TabPFN, SBERT, and tag matching. Calibration predictions are stored in `calibration.json` for CTX-01 conformal prediction.
-- Feedback API: public POST `/api/recommendations/feedback` with `{ sessionId (8–64 alphanumeric or hyphen), preferences, events: [{ attractionId, action: select|bookmark|remove }] }` (1–12 events). It returns 202 `{ recorded }`, records only catalog attractions, and allows 60 requests per IP per minute. Events are stored in the `recommendationfeedbacks` collection through `feedbackRepository`. `npm run feedback:export` keeps the latest action per session and attraction and writes `data/labelled/feedback.json`. Sessions are anonymous, random 16-hex IDs per recommendations visit, so app labels identify planning sessions rather than accounts. This avoids storing account IDs in training data, but one person can appear as several travelers. The labels are implicit and noisy: a removal can mean "already visited" as well as "not relevant".
+- Feedback API: public POST `/api/recommendations/feedback` with `{ sessionId (8–64 alphanumeric or hyphen), preferences, events: [{ attractionId, action: select|bookmark|remove }] }` (1–12 events; follow-up 2026-12-14 adds like and dislike, an optional group size, and an optional bearer token for a participant pseudonym). It returns 202 `{ recorded }`, records only catalog attractions, and allows 60 requests per IP per minute. Events are stored in the `recommendationfeedbacks` collection through `feedbackRepository`. `npm run feedback:export` keeps the latest action per session and attraction and writes `data/labelled/feedback.json`. Sessions are anonymous, random 16-hex IDs per recommendations visit, so app labels identify planning sessions rather than accounts. This avoids storing account IDs in training data, but one person can appear as several travelers. The labels are implicit and noisy: a removal can mean "already visited" as well as "not relevant".
 - New service dependencies are `sentence-transformers==6.3.0` and `tabpfn==10.3.0`, which include PyTorch and scikit-learn. The first run downloads the SBERT and TabPFN v2 weights from Hugging Face.
 
 ## 2026-12-08 · Tourism dataset enrichment and knowledge graph · DATA-03, DATA-02, INFRA-01, REC-01, REC-03, ROUTE-03
@@ -399,6 +495,7 @@ The `user` object contains `id`, `email`, and any stored `fullName` and `phoneNu
 
 - A cancelable 850 ms Flutter splash precedes the session gate at process launch. A signed-in shell uses Material 3 NavigationBar and IndexedStack so tabs retain form and scroll state. Home is selected at the start of each session.
 - Home and Explore share one attractions request per session, with retry in Explore. Explore filters name, location, district, and category on-device. Lesser-known discoveries appear when at least three API attractions have positive popularity scores and show up to three places from the lower half of that ranking.
+- UI-01 and UI-16 follow-up. Home discovery cards reuse Flutter’s `AttractionPhoto` for the catalog image, caption, and fallback. A full-width image gives captions room above the district and admission. The existing ranking and Explore search callback still apply. The change uses the current API response and requires no configuration.
 - Sigiriya, Ella, and Galle are bundled editorial destinations with generated JPEG images. Their bookmarks live in the signed-in shell for this iteration. Plan reuses the existing preferences view, and Profile hosts the existing logout action.
 - The built-in image generator produced Ella and Galle from these prompts:
   - Photorealistic editorial Sri Lanka travel photograph of a red railway train crossing the curved Nine Arch Bridge in Ella, surrounded by lush tropical highlands, naturally lit daytime, landscape 4:3 composition, bridge and train clearly visible within central crop, no text or watermark.
@@ -822,4 +919,22 @@ Follows the ASSIST-02 entry above, which found two retrieval problems. Both are 
   - The du1ana data has no licence, so default copyright applies. It supplies 14 attractions and 17 coordinates. Ask the owner, or replace them with OSM or Wikidata coordinates (DATA-05) before publishing.
   - Google Maps terms limit copying map data. The 28 manually looked-up coordinates could also be replaced through DATA-05.
 - **Tests.** `test/dataSources.test.js`.
+- **Follow-up 2026-12-10: Kaggle source identified.** The lesser-known candidates come from "Travel destinations reviews in Sri Lanka" by Nethum D Perera: <https://www.kaggle.com/datasets/nethumdperera/travel-destinations-reviews-in-sir-lanka>, CC BY-NC 4.0. Version 1 is the "Initial release" and version 2 is "preprocessed", both from 2024-03-25. The Kaggle page lists the same four columns (Destination, District, Timespan, Review) and Google Maps as the source.
+  - The match is certain: the local `Destination Reviews_(raw).csv` (5,639,546 bytes) and `Destination Reviews (final).csv` (3,707,160 bytes) total exactly the dataset's 9,346,706 bytes, and their file dates are 2024-03-25.
+  - **Licence consequence.** NonCommercial: the 164 lesser-known attractions and their review counts may be used in the academic project, with attribution, but not in a commercial release of ExploreLanka. The booking and payment features (BOOK-01 to 04) would make the product commercial. The reviews themselves come from Google Maps, whose terms the dataset owner, not this project, is responsible for.
+  - Still TODO: the download date (the file dates are the publication dates).
+- **Follow-up 2026-12-10: replacing the unlicensed du1ana coordinates.**
+  - **Why a new path.** The DATA-05 lookup only targets sampled coordinates, and the import never overwrites coordinates taken from the CSV. So `fetchAttractionCoordinates.js` gained `--replace <source_id>`.
+    - It targets rows by `coord_source_id`, uses its own review file, `coordinateReplacementReview.csv`, so the 164 unreviewed lesser-known rows in `coordinateReview.csv` are never applied by accident, and notes each match's distance from the current coordinate.
+    - `--apply --replace` adds approved rows to `attractionCoordinates.json`. It then edits only those rows of `attractions.csv`: the coordinates, `coord_source` and `coord_source_id` (`openstreetmap` or `wikidata`), and `source_ids`. The replaced id is dropped from `source_ids` unless it is the first id, the row's origin.
+    - In `planEntries`, a row whose `coord_source_id` names a reviewed lookup takes the manifest coordinates with their credit and sets `replaceCoordinates`. `updateCatalogEntry` then overwrites the stored coordinates and `coordinateSource`.
+    - A row naming a lookup without a manifest entry keeps its CSV values, which are the same numbers, and is reported as `uncredited`. Failing the import would break planning without the manifest, as in `--refresh` lookups.
+  - **Review rule.** Claude reviewed the matches, and each decision is recorded in the review file's notes. A match was approved when the name matched, the place was the right kind, and it was within 2 km of the du1ana coordinate (`AGREE_KM`, the agreement threshold `coordinateSourceService` already uses), so the old coordinate served only as an independent check.
+    - 10 automatic matches passed (0–1.6 km).
+    - Polonnaruwa first matched the district boundary. A manual query found "Polonnaruwa Ancient City" (archaeological site, 0.47 km), which was approved.
+    - Rejected: Kirinda Beach, whose match was a hotel.
+    - Left for the user: St Anthony's Church (4.4 km apart; Colombo has several), Kayts Island Fort and Pesalai Beach (matches were towns; Hammenhiel Dutch Fort, 1.3 km away, is noted as a candidate), and St Clair's Falls and Sakkotei Cape (not in OpenStreetMap under any spelling tried).
+  - **Applied.** The CSV diff is 11 lines. Import: insert 0, update 349. The knowledge graph was rebuilt. The database has 11 coordinates credited to OpenStreetMap (ODbL 1.0). du1ana now supplies 6 coordinates and the names of 14 attractions.
+  - **Travel times re-exported.** Both OSRM matrices (`data/travel-times/car.json` and `walking.json`, ROUTE-03) were re-exported from the local server and the knowledge graph rebuilt (3,160 `NEAR` edges). Since the previous export (2026-12-09), 92 of 353 points moved: these 11, and 81 lesser-known places whose coordinates are still flagged placeholders in `sampleFields`. 51,097 of 124,609 car cells changed, by 0.96 min on average. The largest change, 35 min, comes from Sorabora Wewa's corrected position. Neither matrix has unreachable pairs. The placeholder positions will change again after the coordinate review, and both matrices must then be re-exported.
+  - **Tests.** One new test in `test/catalogSample.test.js`: replacement with credit, the uncredited report, and curated coordinates kept.
 

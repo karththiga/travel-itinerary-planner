@@ -97,14 +97,65 @@ function splitDays(ids, tripDays) {
     : []));
 }
 
+// Late visits (count, then minutes past closing or day end) and travel minutes of a day plan.
+function planCost(days, places, lookup) {
+  let late = 0;
+  let overrun = 0;
+  let travelMinutes = 0;
+  for (const ids of days) {
+    for (const entry of scheduleDay(ids.map((attractionId) => ({ attractionId })), places, lookup)) {
+      const place = places.get(entry.attractionId);
+      const limit = Math.min(place ? hours(place).close : 24 * 60, DAY_END);
+      if (entry.late) {
+        late += 1;
+        overrun += entry.end - limit;
+      }
+      travelMinutes += entry.travelMinutes ?? 0;
+    }
+  }
+  return [late, overrun, travelMinutes];
+}
+
+const better = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+
+// The optimiser plans lunch as 60 free minutes per day, but scheduleDay keeps 12:30–13:30 free and
+// moves a visit that would overlap it to after lunch. That can push a later visit past closing time
+// (ROUTE-04). Each late visit is moved to the position, on any day, that most reduces late visits,
+// then minutes late, then travel. Visits that cannot fit anywhere stay late.
+function settleLateVisits(dayIds, places, lookup) {
+  let days = dayIds.map((ids) => [...ids]);
+  let cost = planCost(days, places, lookup);
+  for (let round = 0; cost[0] > 0 && round < 2 * days.flat().length; round += 1) {
+    const late = days.flatMap((ids) => scheduleDay(ids.map((attractionId) => ({ attractionId })), places, lookup))
+      .filter((entry) => entry.late).map((entry) => entry.attractionId);
+    let best = null;
+    for (const id of late) {
+      const without = days.map((ids) => ids.filter((other) => other !== id));
+      without.forEach((ids, day) => {
+        for (let position = 0; position <= ids.length; position += 1) {
+          const candidate = without.map((other, index) => (index === day
+            ? [...other.slice(0, position), id, ...other.slice(position)] : other));
+          const candidateCost = planCost(candidate, places, lookup);
+          if (better(candidateCost, best?.cost ?? cost) < 0) best = { days: candidate, cost: candidateCost };
+        }
+      });
+    }
+    if (!best) break;
+    ({ days, cost } = best);
+  }
+  return days;
+}
+
 // dayIds, when given, is the optimiser's assignment (ROUTE-04): one ordered list of ids per trip day.
+// Visits it leaves late under the fixed lunch break are moved where they fit (settleLateVisits).
 function build({
   ids, places, travel, tripDays, startDate = null, transport = 'Car', source = 'estimate',
   dayIds = null, optimizer = 'sequential',
 }) {
   const lookup = travelLookup(travel);
   let counter = 0;
-  const days = (dayIds ?? splitDays(ids, tripDays)).map((dayIds, index) => ({
+  const assignment = dayIds ? settleLateVisits(dayIds, places, lookup) : splitDays(ids, tripDays);
+  const days = assignment.map((dayIds, index) => ({
     day: index + 1,
     date: startDate ? addDays(startDate, index) : null,
     activities: scheduleDay(dayIds.map((attractionId) => ({
@@ -210,5 +261,5 @@ function greedyRepair({ plan, places, travel, windows, movable, affected, forbid
 
 module.exports = {
   DAY_START, DAY_END, LUNCH, STATUSES, clock, hours, visitMinutes, haversineKm, estimateMatrix, travelLookup,
-  scheduleDay, splitDays, build, addDays, nextActivityId, greedyRepair,
+  scheduleDay, splitDays, settleLateVisits, build, addDays, nextActivityId, greedyRepair,
 };

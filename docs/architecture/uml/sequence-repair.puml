@@ -1,0 +1,61 @@
+@startuml sequence-repair
+!include style.iuml
+title ExploreLanka · Sequence 3: Follow a trip → check for changes → repaired plan (CP-SAT)
+autonumber
+skinparam maxMessageSize 250
+
+actor Traveller as U
+box "Flutter app" #FBFDFE
+  participant "DayItinerary\nScreen" as UI
+  participant "PlanChange\nSheet" as Sheet
+  participant "SavedTrip\nRepository" as Repo
+end box
+box "Express API (Node.js)" #FBFDFE
+  participant "savedTrip\nController" as Ctl
+  participant "activeTrip\nService" as ATS
+  participant "disruption\nService" as Dis
+  participant "itinerary\nScheduler" as Sch
+end box
+database "MongoDB" as DB
+participant "Open-Meteo" as OM
+participant "Intelligence\n/repair/plan\n(OR-Tools CP-SAT)" as CP
+
+U -> UI : Check for changes
+UI -> Repo : check(tripId)
+Repo -> Ctl : POST /api/auth/me/trips/:id/check
+Ctl -> ATS : check(token, tripId)
+ATS -> DB : load user + saved trip, attraction catalog
+ATS -> OM : forecast for remaining trip days
+OM --> ATS : rain probability per day
+ATS -> Dis : detect(itinerary, places, weather, now)
+Dis --> ATS : disruptions (rain at outdoor place,\nclosed, running behind)
+alt no disruption
+  ATS --> Ctl : {disruptions: [], proposal: null}
+  Ctl --> Repo : 200
+  UI --> U : no changes needed
+else disruptions found
+  ATS -> ATS : windows from today, remaining budget,\ncandidates in the same districts, forbidden days
+  ATS -> CP : POST /repair/plan {days, activities,\ncandidates, travel, budget, groupSize}
+  activate CP
+  CP -> CP : minimum-perturbation repair:\nkeep fixed visits, move or replace disrupted ones
+  CP --> ATS : status, days, dropped, changes
+  deactivate CP
+  opt CP-SAT unavailable or no plan
+    ATS -> Sch : greedyRepair(...)
+    Sch --> ATS : plan
+  end
+  ATS -> DB : store proposal on the saved trip
+  ATS --> Ctl : {disruptions, proposal}
+  Ctl --> Repo : 200
+  Repo --> UI : (SavedTrip, TripCheck)
+  UI -> Sheet : show changes
+  Sheet --> U : what changed and why
+  U -> Sheet : Accept
+  Sheet -> Repo : accept(tripId, proposalId)
+  Repo -> Ctl : POST /api/auth/me/trips/:id/proposals/:pid/accept
+  Ctl -> ATS : accept() → merge proposal
+  ATS -> DB : update itinerary, clear proposal
+  Ctl --> Repo : 200 updated trip
+  UI --> U : updated day plan
+end
+@enduml

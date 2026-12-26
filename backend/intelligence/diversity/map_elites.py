@@ -85,7 +85,8 @@ class Elite:
 
     @property
     def feasible(self) -> bool:
-        return self.over_time == 0 and self.over_budget == 0
+        # Overruns can be numpy floats; a plain bool keeps the API response JSON-serialisable.
+        return bool(self.over_time == 0 and self.over_budget == 0)
 
 
 @dataclass

@@ -1,6 +1,7 @@
 # Python intelligence service (backend/intelligence). Install into its own virtualenv:
 #   python3 -m venv .venv-intelligence && .venv-intelligence/bin/pip install -r requirements-intelligence.txt
 # ortools is for itinerary repair (ADAPT-01); pyvrp is HGS itinerary planning (ROUTE-04).
+# lightgbm is only for the offline ensemble experiment (REC-04); on macOS it needs `brew install libomp`.
 fastapi==0.115.6
 uvicorn==0.34.0
 httpx==0.28.1
@@ -12,3 +13,4 @@ scikit-learn==1.9.1
 numpy==2.4.6
 ortools==9.15.6755
 pyvrp==0.14.1
+lightgbm==4.7.0

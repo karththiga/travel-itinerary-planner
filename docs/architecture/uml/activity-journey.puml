@@ -1,0 +1,83 @@
+@startuml activity-journey
+!include style.iuml
+title ExploreLanka · Activity 1: traveller journey from sign-in to a followed trip
+
+|Traveller|
+start
+:Open the app;
+|Mobile app|
+if (Saved session still valid?) then (yes)
+  :Restore session;
+else (no)
+  |Traveller|
+  :Sign up or log in;
+  |Express API|
+  :Verify password (scrypt),\ncreate session token;
+endif
+|Traveller|
+:Browse and bookmark attractions (optional);
+:Open Plan My Trip;
+:Enter interests, days, budget,\ngroup, transport, start date;
+|Express API|
+:Rank recommendations\n(see Activity 2);
+|Mobile app|
+:Show suggestion cards;
+repeat
+  |Traveller|
+  :Review suggestions;
+  fork
+    :Rate thumbs up / down;
+  fork again
+    :Remove a suggestion;
+  fork again
+    :Ask Why this?;
+  end fork
+  |Mobile app|
+  :Send feedback (best effort);
+  |Traveller|
+repeat while (Regenerate suggestions?) is (yes)
+->no;
+:Create My Travel Route;
+|Express API|
+:Order stops, build travel matrix (OSRM);
+|Intelligence service|
+if (Route planner available?) then (yes)
+  :Assign stops to days with\nHybrid Genetic Search;
+else (no)
+endif
+|Express API|
+:Schedule each day (times, lunch,\nopening hours, settle late visits);
+|Traveller|
+:Review day-by-day itinerary and map;
+if (Save trip?) then (yes)
+  |Express API|
+  :Store trip under the account;
+  |Traveller|
+  if (Book now?) then (yes)
+    :Book itinerary with hotel and pay;
+  else (no)
+  endif
+  :Set start date and follow the trip;
+  repeat
+    :Mark visits done or skipped;
+    :Check for changes;
+    |Express API|
+    :Detect disruptions\n(rain, closures, running late);
+    if (Disruption found?) then (yes)
+      |Intelligence service|
+      :Repair plan with CP-SAT\n(minimum change);
+      |Traveller|
+      if (Accept proposal?) then (yes)
+        |Express API|
+        :Update itinerary;
+      else (no)
+      endif
+    else (no)
+    endif
+    |Traveller|
+  repeat while (Trip still running?) is (yes)
+  ->no;
+else (no)
+endif
+stop
+@enduml

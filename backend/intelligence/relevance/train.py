@@ -145,6 +145,33 @@ def default_classifier(epochs: int, time_limit: int | None):
     )
 
 
+def load_examples(label_paths: list[Path], feedback: Path, catalog: Path) -> tuple[list[dict], list[str]]:
+    """Labelled rows from the CSVs and app feedback, resolved to catalog records."""
+    examples = [example for path in label_paths for example in read_labels(path)] + read_feedback(feedback)
+    return attach_attractions(examples, json.loads(catalog.read_text()))
+
+
+def build_dataset(examples: list[dict], embedder: Embedder,
+                  profiles: ReviewProfiles | None = None) -> tuple[list[dict], np.ndarray, np.ndarray, np.ndarray]:
+    """Feature rows, the feature matrix, labels and traveller groups, in example order."""
+    rows = []
+    for example in examples:
+        rows.extend(feature_rows(example["preferences"], [example["record"]], embedder, profiles)[0])
+    labels = np.array([example["label"] for example in examples])
+    groups = np.array([example["traveller"] for example in examples])
+    return rows, features.matrix(rows), labels, groups
+
+
+def split_travellers(x: np.ndarray, labels: np.ndarray, groups: np.ndarray,
+                     seed: int = 0) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Train 70%, then the remaining travellers split evenly into calibration and test."""
+    first = GroupShuffleSplit(n_splits=1, test_size=0.3, random_state=seed)
+    train_idx, rest_idx = next(first.split(x, labels, groups))
+    second = GroupShuffleSplit(n_splits=1, test_size=0.5, random_state=seed)
+    cal_rel, test_rel = next(second.split(x[rest_idx], labels[rest_idx], groups[rest_idx]))
+    return train_idx, rest_idx[cal_rel], rest_idx[test_rel]
+
+
 def train(examples: list[dict], embedder: Embedder, out_dir: Path = MODEL_DIR,
           make_classifier: Callable[[], object] | None = None, seed: int = 0,
           profiles: ReviewProfiles | None = None) -> dict:
@@ -157,18 +184,8 @@ def train(examples: list[dict], embedder: Embedder, out_dir: Path = MODEL_DIR,
     if len(set(labels)) < 2:
         raise TrainingDataError("Labels need both relevant (1) and not relevant (0) rows.")
 
-    rows = []
-    for example in examples:
-        rows.extend(feature_rows(example["preferences"], [example["record"]], embedder, profiles)[0])
-    x = features.matrix(rows)
-    groups = np.array([example["traveller"] for example in examples])
-
-    # Train 70%, then split the remaining travellers evenly into calibration and test.
-    first = GroupShuffleSplit(n_splits=1, test_size=0.3, random_state=seed)
-    train_idx, rest_idx = next(first.split(x, labels, groups))
-    second = GroupShuffleSplit(n_splits=1, test_size=0.5, random_state=seed)
-    cal_rel, test_rel = next(second.split(x[rest_idx], labels[rest_idx], groups[rest_idx]))
-    cal_idx, test_idx = rest_idx[cal_rel], rest_idx[test_rel]
+    rows, x, labels, groups = build_dataset(examples, embedder, profiles)
+    train_idx, cal_idx, test_idx = split_travellers(x, labels, groups, seed)
     if len(set(labels[train_idx])) < 2:
         raise TrainingDataError("The training travellers have only one label class; add more varied labels.")
 
@@ -233,8 +250,7 @@ def main(argv: list[str] | None = None) -> int:
     if not args.catalog.exists():
         print(f"No catalog snapshot at {args.catalog}. Run `npm run kg:build` first.", file=sys.stderr)
         return 1
-    examples = [example for path in args.labels for example in read_labels(path)] + read_feedback(args.feedback)
-    examples, unknown = attach_attractions(examples, json.loads(args.catalog.read_text()))
+    examples, unknown = load_examples(args.labels, args.feedback, args.catalog)
     if unknown:
         print(f"Skipping {len(unknown)} unknown attraction ids, e.g. {', '.join(unknown[:5])}", file=sys.stderr)
     try:

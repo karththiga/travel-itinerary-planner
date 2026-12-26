@@ -1,0 +1,46 @@
+@startuml activity-recommendation
+!include style.iuml
+title ExploreLanka · Activity 2: recommendation pipeline with fallbacks
+
+|Express API|
+start
+:Receive POST /api/recommendations;
+if (Preferences valid?) then (no)
+  :Return 400;
+  stop
+else (yes)
+endif
+:Load attractions from MongoDB;
+:Keep candidates that match an interest,\nfit the budget (entryFee × group size)\nand the trip length, and were not removed;
+:limit = min(12, 2 + trip days);
+if (Start date set and service configured?) then (yes)
+  :Fetch Open-Meteo forecast\n(trip days within 16 days, cached 1 h);
+else (no)
+endif
+:POST /recommend/rank to the\nintelligence service;
+if (Service answers in time?) then (yes)
+  |Intelligence service|
+  :Relevance: SBERT cosine of interests and text,\n0.6 × rescaled cosine + 0.4 × tag match;
+  note right
+    TabPFN is used only when a trained
+    model is in artifacts/relevance
+    (not live by design).
+  end note
+  :Context rules: group budget (exclude), rain ≥ 60% outdoors (−0.15),\nseason (+0.04 / −0.08), family + strenuous (−0.10);
+  if (Rain penalty applied?) then (yes)
+    :Add nearby indoor alternative\nfrom the knowledge graph;
+  else (no)
+  endif
+  :Plackett-Luce: pick temperature and boost so lesser-known\nexposure per relevance is within 1.0–1.5 of popular;
+  :MAP-Elites: search shortlists on a 6 × 6 × 5 grid\n(category variety × spread × lesser-known share);
+  :Choose a near-best shortlist (within 0.05 of best quality),\nordered by the fair policy;
+  |Express API|
+  :Remove places the context rules excluded;
+  :Build cards: reasons, weather, exposure,\nlesser-known flag;
+else (no: down, slow or invalid)
+  :Fallback: score = 0.7 × tag share − 0.3 × redundancy\n+ 0.3 × new-interest coverage (MMR);
+  :Boost one lesser-known place, penalise\npreviously shown places;
+endif
+:Return recommendations with the\nsource of each ranking stage;
+stop
+@enduml

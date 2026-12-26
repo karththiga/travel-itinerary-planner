@@ -1,0 +1,56 @@
+@startuml sequence-booking
+!include style.iuml
+title ExploreLanka · Sequence 5: Booking and card payment (PayHere)
+autonumber
+skinparam maxMessageSize 250
+
+actor Traveller as U
+box "Flutter app" #FBFDFE
+  participant "Booking\nScreen" as UI
+  participant "Booking\nRepository" as Repo
+end box
+box "Express API (Node.js)" #FBFDFE
+  participant "booking\nController" as Ctl
+  participant "booking\nService" as BS
+  participant "bookingPayment\nService" as Pay
+end box
+database "MongoDB" as DB
+participant "Browser" as B
+participant "PayHere\ngateway" as PH
+
+U -> UI : choose date, party size, hotel
+UI -> Repo : create(selection)
+Repo -> Ctl : POST /api/auth/me/bookings (Bearer token)
+Ctl -> BS : create(token, body)
+BS -> DB : attraction, hotel; price admission\n+ lodging + platform fee
+BS -> DB : insert booking (status pending)
+BS --> Repo : 201 booking with pricing
+UI --> U : review price
+
+U -> UI : Pay by card (VISA / MASTER)
+UI -> Repo : checkout(bookingId, method)
+Repo -> Ctl : POST /api/auth/me/bookings/:id/checkout
+Ctl -> Pay : start(token, id)
+Pay -> DB : payment.state = ready, orderId,\nexpires in 15 minutes
+Pay --> Repo : checkout URL
+Repo -> B : open URL
+B -> Ctl : GET /api/payments/checkout/:link
+Ctl --> B : billing details form
+U -> B : name, phone, address
+B -> Ctl : POST /api/payments/checkout/:link
+Ctl -> Pay : submit(link, billing)
+Pay -> DB : payment.state = processing
+Pay --> Ctl : gateway URL + fields + MD5 hash
+Ctl --> B : auto-submitting form
+B -> PH : POST order (amount, order id, hash)
+U -> PH : enter card details
+PH -> Ctl : POST /api/payments/notify\n(status_code, md5sig)
+Ctl -> Pay : notify(body)
+Pay -> Pay : verify merchant, amount,\nMD5 signature (timing-safe)
+Pay -> DB : payment.state = paid | failed | cancelled;\nstatus = confirmed when paid
+PH -> B : redirect to /api/payments/return
+B --> U : return to app
+UI -> Repo : list()
+Repo --> UI : booking status (confirmed)
+note over UI, Pay : Bookings priced with sample data use the demo payment\n(POST /me/bookings/:id/demo-payment) instead of PayHere.
+@enduml

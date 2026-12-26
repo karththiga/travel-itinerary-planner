@@ -1,0 +1,76 @@
+@startuml sequence-recommend
+!include style.iuml
+title ExploreLanka · Sequence 1: Plan My Trip → personalised recommendations
+autonumber
+skinparam maxMessageSize 260
+
+actor Traveller as U
+box "Flutter app" #FBFDFE
+  participant "PreferenceScreen /\nRecommendationsScreen" as UI
+  participant "TripPlanning\nRepository" as Repo
+end box
+box "Express API (Node.js)" #FBFDFE
+  participant "recommendation /\nfeedback Controller" as Ctl
+  participant "recommendation\nService" as Svc
+  participant "weather\nService" as Wx
+  participant "intelligence\nClient" as IC
+end box
+database "MongoDB" as DB
+participant "Open-Meteo" as OM
+box "Intelligence service (FastAPI)" #FBFDFE
+  participant "/recommend/rank" as Rank
+  participant "relevance\n(SBERT)" as Rel
+  participant "context\nstage" as Ctx
+  participant "Plackett-Luce\nSampler" as PL
+  participant "MAP-Elites\nArchive" as ME
+end box
+
+U -> UI : enter interests, days, budget,\ngroup, transport, start date
+UI -> Repo : recommend(preferences, excluded, previous)
+Repo -> Ctl : POST /api/recommendations
+Ctl -> Svc : readPreferences(body)
+alt invalid preferences
+  Ctl --> Repo : 400 Bad Request
+end
+Svc -> DB : attractionRepository.list()
+DB --> Svc : attractions
+Svc -> Svc : filter: interest match, entryFee × groupSize ≤ budget,\nvisit fits trip, not removed
+opt start date set
+  Svc -> Wx : forTrip(preferences, candidates)
+  Wx -> OM : daily forecast per district\n(only within 16 days, cached 1 h)
+  OM --> Wx : rain %, temperature
+  Wx --> Svc : forecast
+end
+Svc -> IC : post("/recommend/rank", {preferences,\ncandidates, limit, previous, weather})
+IC -> Rank : HTTP POST (timeout)
+activate Rank
+Rank -> Rel : score(): 0.6 × cosine(interests, text)\n+ 0.4 × tag match (TabPFN if loaded)
+Rel --> Rank : Scored[] (score, reasons)
+Rank -> Ctx : run(): budget, rain, season,\nfamily rules + KG indoor alternative
+Ctx --> Rank : contexts (exclude, adjustment, reasons)
+Rank -> PL : choose temperature and boost\n(exposure ratio within 1.0–1.5)
+PL --> Rank : policy + expected exposure
+Rank -> ME : select shortlist (6×6×5 grid,\nquality within 0.05 of best)
+ME --> Rank : selection
+Rank --> IC : scores, contexts, selection, exposure, diversity
+deactivate Rank
+alt intelligence service answered
+  IC --> Svc : ranking
+  Svc -> Svc : drop context-excluded places,\nbuild cards from the selection
+else unavailable or timed out
+  IC --> Svc : IntelligenceUnavailableError
+  Svc -> Svc : fallback: tag-share relevance + MMR\nshortlist with lesser-known boost
+end
+Svc --> Ctl : recommendations (+ source, stages)
+Ctl --> Repo : 200 JSON
+Repo --> UI : List<Recommendation>
+UI --> U : cards with reasons, weather chips,\nWhy this?, thumbs up/down, Remove
+
+== Feedback (best effort, never blocks planning) ==
+U -> UI : thumbs up / remove / bookmark
+UI -> Repo : sendFeedback(prefs, sessionId, actions)
+Repo -> Ctl : POST /api/recommendations/feedback\n(Authorization: Bearer token)
+note right of Ctl : feedbackController → feedbackService:\nparticipant pseudonym from the session,\nevents saved to recommendationfeedbacks
+Ctl -> DB : insert events
+Ctl --> Repo : 202 Accepted
+@enduml

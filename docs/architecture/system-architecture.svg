@@ -1,0 +1,214 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1700" height="1330" viewBox="0 0 1700 1330" font-family="Helvetica Neue, Helvetica, Arial, sans-serif">
+<defs>
+<marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker>
+<marker id="arrS" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker>
+</defs>
+<rect width="1700" height="1330" fill="#ffffff"/>
+<text x="850.0" y="42" font-size="26" font-weight="bold" fill="#102a43" text-anchor="middle">ExploreLanka: system architecture</text>
+<text x="850.0" y="68" font-size="14" font-weight="normal" fill="#486581" text-anchor="middle">Sri Lanka travel itinerary planner: Flutter app, Node.js backend-for-frontend, Python intelligence service</text>
+<rect x="30" y="90" width="1290" height="170" rx="14" fill="#eef6ff" stroke="#1c64b5" stroke-width="2"/>
+<text x="50" y="118" font-size="17" font-weight="bold" fill="#1c64b5" text-anchor="start">1  Client layer</text>
+<rect x="50" y="130" width="760" height="115" rx="8" fill="#ffffff" stroke="#1c64b5" stroke-width="1.5"/>
+<text x="430.0" y="152" font-size="14" font-weight="bold" fill="#1f2933" text-anchor="middle">Flutter mobile app (Android / iOS)</text>
+<text x="430.0" y="172" font-size="12" font-weight="normal" fill="#334e68" text-anchor="middle">Sign up / log in · Travel preferences (interests, days, budget LKR, group, transport, start date)</text>
+<text x="430.0" y="189" font-size="12" font-weight="normal" fill="#334e68" text-anchor="middle">Recommended for you + Regenerate · reason chips · &quot;Why this?&quot;</text>
+<text x="430.0" y="206" font-size="12" font-weight="normal" fill="#334e68" text-anchor="middle">Itinerary with day route map · Active trip: status updates and repair proposals</text>
+<text x="430.0" y="223" font-size="12" font-weight="normal" fill="#334e68" text-anchor="middle">Travel assistant chat · Hotel bookings and payment</text>
+<rect x="830" y="130" width="470" height="115" rx="8" fill="#ffffff" stroke="#1c64b5" stroke-width="1.5"/>
+<text x="1065.0" y="152" font-size="14" font-weight="bold" fill="#1f2933" text-anchor="middle">Admin dashboard (React 19 + Vite)</text>
+<text x="1065.0" y="172" font-size="12" font-weight="normal" fill="#334e68" text-anchor="middle">Attraction catalog: create, edit, archive</text>
+<text x="1065.0" y="189" font-size="12" font-weight="normal" fill="#334e68" text-anchor="middle">Hotel listings (nightly rate, district)</text>
+<text x="1065.0" y="206" font-size="12" font-weight="normal" fill="#334e68" text-anchor="middle">Administrator sign-in</text>
+<line x1="430" y1="262" x2="430" y2="318" stroke="#486581" stroke-width="2" marker-end="url(#arr)" marker-start="url(#arrS)"/>
+<text x="445" y="294.0" font-size="12" font-weight="bold" fill="#243b53" text-anchor="start">HTTPS · REST / JSON  (/api)</text>
+<line x1="1065" y1="262" x2="1065" y2="318" stroke="#486581" stroke-width="2" marker-end="url(#arr)" marker-start="url(#arrS)"/>
+<text x="835" y="294.0" font-size="12" font-weight="bold" fill="#243b53" text-anchor="start">HTTPS · REST / JSON  (/api/admin)</text>
+<rect x="30" y="320" width="1290" height="300" rx="14" fill="#effcf6" stroke="#0f7b55" stroke-width="2"/>
+<text x="50" y="348" font-size="17" font-weight="bold" fill="#0f7b55" text-anchor="start">2  Backend-for-frontend: Express 5 on Node.js (port 3000)</text>
+<rect x="120" y="365" width="250" height="36" rx="18" fill="#d1f2e3" stroke="#0f7b55" stroke-width="1.5"/>
+<text x="245.0" y="388" font-size="13" font-weight="bold" fill="#0b5a3e" text-anchor="middle">Routes</text>
+<line x1="374" y1="383" x2="416" y2="383" stroke="#0f7b55" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="420" y="365" width="250" height="36" rx="18" fill="#d1f2e3" stroke="#0f7b55" stroke-width="1.5"/>
+<text x="545.0" y="388" font-size="13" font-weight="bold" fill="#0b5a3e" text-anchor="middle">Controllers</text>
+<line x1="674" y1="383" x2="716" y2="383" stroke="#0f7b55" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="720" y="365" width="250" height="36" rx="18" fill="#d1f2e3" stroke="#0f7b55" stroke-width="1.5"/>
+<text x="845.0" y="388" font-size="13" font-weight="bold" fill="#0b5a3e" text-anchor="middle">Services</text>
+<line x1="974" y1="383" x2="1016" y2="383" stroke="#0f7b55" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="1020" y="365" width="250" height="36" rx="18" fill="#d1f2e3" stroke="#0f7b55" stroke-width="1.5"/>
+<text x="1145.0" y="388" font-size="13" font-weight="bold" fill="#0b5a3e" text-anchor="middle">Repositories (Mongoose)</text>
+<rect x="50" y="420" width="232" height="70" rx="6" fill="#ffffff" stroke="#5fb58f" stroke-width="1.5"/>
+<text x="166.0" y="440" font-size="13" font-weight="bold" fill="#1f2933" text-anchor="middle">Recommendations</text>
+<text x="166.0" y="458" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">candidate filter: interest,</text>
+<text x="166.0" y="473" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">group budget, trip time</text>
+<rect x="302" y="420" width="232" height="70" rx="6" fill="#ffffff" stroke="#5fb58f" stroke-width="1.5"/>
+<text x="418.0" y="440" font-size="13" font-weight="bold" fill="#1f2933" text-anchor="middle">Itinerary + scheduler</text>
+<text x="418.0" y="458" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">day times, lunch 12:30–13:30,</text>
+<text x="418.0" y="473" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">late-visit settling</text>
+<rect x="554" y="420" width="232" height="70" rx="6" fill="#ffffff" stroke="#5fb58f" stroke-width="1.5"/>
+<text x="670.0" y="440" font-size="13" font-weight="bold" fill="#1f2933" text-anchor="middle">Active trip + disruption</text>
+<text x="670.0" y="458" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">rain, closure, running late</text>
+<text x="670.0" y="473" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">→ repair proposal</text>
+<rect x="806" y="420" width="232" height="70" rx="6" fill="#ffffff" stroke="#5fb58f" stroke-width="1.5"/>
+<text x="922.0" y="440" font-size="13" font-weight="bold" fill="#1f2933" text-anchor="middle">Assistant</text>
+<text x="922.0" y="458" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">chat, &quot;Why this?&quot;,</text>
+<text x="922.0" y="473" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">trip + forecast context</text>
+<rect x="1058" y="420" width="232" height="70" rx="6" fill="#ffffff" stroke="#5fb58f" stroke-width="1.5"/>
+<text x="1174.0" y="440" font-size="13" font-weight="bold" fill="#1f2933" text-anchor="middle">Knowledge graph build</text>
+<text x="1174.0" y="458" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">sends catalog + road</text>
+<text x="1174.0" y="473" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">matrix to /kg/build</text>
+<rect x="50" y="502" width="232" height="70" rx="6" fill="#ffffff" stroke="#5fb58f" stroke-width="1.5"/>
+<text x="166.0" y="522" font-size="13" font-weight="bold" fill="#1f2933" text-anchor="middle">Weather</text>
+<text x="166.0" y="540" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">Open-Meteo forecast</text>
+<text x="166.0" y="555" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">per district, 16 days</text>
+<rect x="302" y="502" width="232" height="70" rx="6" fill="#ffffff" stroke="#5fb58f" stroke-width="1.5"/>
+<text x="418.0" y="522" font-size="13" font-weight="bold" fill="#1f2933" text-anchor="middle">Travel-time matrix</text>
+<text x="418.0" y="540" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">OSRM table requests,</text>
+<text x="418.0" y="555" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">haversine fallback</text>
+<rect x="554" y="502" width="232" height="70" rx="6" fill="#ffffff" stroke="#5fb58f" stroke-width="1.5"/>
+<text x="670.0" y="522" font-size="13" font-weight="bold" fill="#1f2933" text-anchor="middle">Bookings + payments</text>
+<text x="670.0" y="540" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">hotel pricing,</text>
+<text x="670.0" y="555" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">PayHere checkout</text>
+<rect x="806" y="502" width="232" height="70" rx="6" fill="#ffffff" stroke="#5fb58f" stroke-width="1.5"/>
+<text x="922.0" y="522" font-size="13" font-weight="bold" fill="#1f2933" text-anchor="middle">Auth + accounts</text>
+<text x="922.0" y="540" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">sign-up, sessions,</text>
+<text x="922.0" y="555" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">password reset email</text>
+<rect x="1058" y="502" width="232" height="70" rx="6" fill="#ffffff" stroke="#5fb58f" stroke-width="1.5"/>
+<text x="1174.0" y="522" font-size="13" font-weight="bold" fill="#1f2933" text-anchor="middle">Feedback</text>
+<text x="1174.0" y="540" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">recommendation ratings</text>
+<text x="1174.0" y="555" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">(future training labels)</text>
+<text x="50" y="605" font-size="12" font-weight="normal" fill="#0b5a3e" text-anchor="start" font-style="italic">intelligenceClient.js: one HTTP client with timeout and a single error type. If the intelligence service is down, Express falls back: rule-based ranking, even day split, greedy repair, template explanations.</text>
+<rect x="1340" y="90" width="330" height="170" rx="14" fill="#fff8e6" stroke="#b7791f" stroke-width="2"/>
+<text x="1355" y="118" font-size="17" font-weight="bold" fill="#b7791f" text-anchor="start">External services</text>
+<rect x="1355" y="132" width="300" height="36" rx="8" fill="#ffffff" stroke="#b7791f" stroke-width="1.5"/>
+<text x="1505.0" y="154" font-size="12" font-weight="bold" fill="#1f2933" text-anchor="middle">Open-Meteo · weather forecast API</text>
+<rect x="1355" y="175" width="300" height="36" rx="8" fill="#ffffff" stroke="#b7791f" stroke-width="1.5"/>
+<text x="1505.0" y="197" font-size="12" font-weight="bold" fill="#1f2933" text-anchor="middle">PayHere · payment gateway</text>
+<rect x="1355" y="218" width="300" height="36" rx="8" fill="#ffffff" stroke="#b7791f" stroke-width="1.5"/>
+<text x="1505.0" y="240" font-size="12" font-weight="bold" fill="#1f2933" text-anchor="middle">Resend · password-reset email</text>
+<rect x="1340" y="320" width="330" height="130" rx="14" fill="#fdf2f8" stroke="#a61e4d" stroke-width="2"/>
+<text x="1355" y="348" font-size="17" font-weight="bold" fill="#a61e4d" text-anchor="start">Database</text>
+<rect x="1355" y="360" width="300" height="80" rx="8" fill="#ffffff" stroke="#a61e4d" stroke-width="1.5"/>
+<text x="1505.0" y="382" font-size="13" font-weight="bold" fill="#1f2933" text-anchor="middle">MongoDB (port 27017)</text>
+<text x="1505.0" y="402" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">attractions (353, 25 districts), users,</text>
+<text x="1505.0" y="419" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">saved trips, bookings, feedback</text>
+<rect x="1340" y="470" width="330" height="150" rx="14" fill="#f3f0ff" stroke="#5f3dc4" stroke-width="2"/>
+<text x="1355" y="498" font-size="17" font-weight="bold" fill="#5f3dc4" text-anchor="start">Road network (Docker)</text>
+<rect x="1355" y="510" width="300" height="98" rx="8" fill="#ffffff" stroke="#5f3dc4" stroke-width="1.5"/>
+<text x="1505.0" y="532" font-size="13" font-weight="bold" fill="#1f2933" text-anchor="middle">OSRM v5.27 · MLD</text>
+<text x="1505.0" y="552" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">Sri Lanka OpenStreetMap extract</text>
+<text x="1505.0" y="569" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">car profile → port 5002</text>
+<text x="1505.0" y="586" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">foot profile → port 5001</text>
+<line x1="1322" y1="400" x2="1353" y2="400" stroke="#a61e4d" stroke-width="2" marker-end="url(#arr)" marker-start="url(#arrS)"/>
+<line x1="1322" y1="560" x2="1353" y2="560" stroke="#5f3dc4" stroke-width="2" marker-end="url(#arr)"/>
+<polyline points="1355,240 1332,240 1332,300 1290,300 1290,316" fill="none" stroke="#b7791f" stroke-width="2" stroke-dasharray="5,4" marker-end="url(#arr)"/>
+<text x="1170" y="296" font-size="11" font-weight="bold" fill="#b7791f" text-anchor="start">HTTPS (from Express)</text>
+<line x1="675" y1="622" x2="675" y2="678" stroke="#486581" stroke-width="2" marker-end="url(#arr)"/>
+<text x="690" y="654.0" font-size="12" font-weight="bold" fill="#243b53" text-anchor="start">HTTP / JSON · internal only (never exposed to clients)</text>
+<rect x="30" y="680" width="1290" height="365" rx="14" fill="#f8f0ff" stroke="#7b2cbf" stroke-width="2"/>
+<text x="50" y="708" font-size="17" font-weight="bold" fill="#7b2cbf" text-anchor="start">3  Intelligence service: Python 3.11 · FastAPI · Uvicorn (port 8001) · stateless, no database access</text>
+<text x="50" y="732" font-size="14" font-weight="bold" fill="#5a189a" text-anchor="start">POST /recommend/rank: recommendation pipeline</text>
+<rect x="50" y="752" width="285" height="98" rx="8" fill="#ffffff" stroke="#9d4edd" stroke-width="1.5"/>
+<text x="192.5" y="774" font-size="14" font-weight="bold" fill="#1f2933" text-anchor="middle">Relevance</text>
+<text x="192.5" y="794" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">Sentence-BERT all-MiniLM-L6-v2</text>
+<text x="192.5" y="811" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">cosine (60%) + interest tags (40%)</text>
+<text x="192.5" y="828" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">TabPFN: trained, evaluated offline</text>
+<rect x="215" y="742" width="114" height="20" rx="10" fill="#7b2cbf" stroke="#7b2cbf" stroke-width="1.5"/>
+<text x="272.0" y="756" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">G3 Cold start</text>
+<line x1="338" y1="801.0" x2="367" y2="801.0" stroke="#7b2cbf" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="370" y="752" width="285" height="98" rx="8" fill="#ffffff" stroke="#9d4edd" stroke-width="1.5"/>
+<text x="512.5" y="774" font-size="14" font-weight="bold" fill="#1f2933" text-anchor="middle">Context</text>
+<text x="512.5" y="794" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">rules.json: rain, season, family,</text>
+<text x="512.5" y="811" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">budget · Open-Meteo forecast</text>
+<text x="512.5" y="828" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">knowledge graph indoor alternatives</text>
+<rect x="559" y="742" width="90" height="20" rx="10" fill="#7b2cbf" stroke="#7b2cbf" stroke-width="1.5"/>
+<text x="604.0" y="756" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">G4 Context</text>
+<line x1="658" y1="801.0" x2="687" y2="801.0" stroke="#7b2cbf" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="690" y="752" width="285" height="98" rx="8" fill="#ffffff" stroke="#9d4edd" stroke-width="1.5"/>
+<text x="832.5" y="774" font-size="14" font-weight="bold" fill="#1f2933" text-anchor="middle">Fair ranking</text>
+<text x="832.5" y="794" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">Plackett-Luce stochastic policy</text>
+<text x="832.5" y="811" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">merit-based exposure fairness</text>
+<text x="832.5" y="828" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">(Singh &amp; Joachims 2018)</text>
+<rect x="815" y="742" width="154" height="20" rx="10" fill="#7b2cbf" stroke="#7b2cbf" stroke-width="1.5"/>
+<text x="892.0" y="756" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">G1 Popularity bias</text>
+<line x1="978" y1="801.0" x2="1007" y2="801.0" stroke="#7b2cbf" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="1010" y="752" width="285" height="98" rx="8" fill="#ffffff" stroke="#9d4edd" stroke-width="1.5"/>
+<text x="1152.5" y="774" font-size="14" font-weight="bold" fill="#1f2933" text-anchor="middle">Diversity</text>
+<text x="1152.5" y="794" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">MAP-Elites quality-diversity</text>
+<text x="1152.5" y="811" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">whole shortlists: variety, spread,</text>
+<text x="1152.5" y="828" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">trip time and budget penalties</text>
+<rect x="1183" y="742" width="106" height="20" rx="10" fill="#7b2cbf" stroke="#7b2cbf" stroke-width="1.5"/>
+<text x="1236.0" y="756" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">G2 Diversity</text>
+<rect x="50" y="890" width="285" height="98" rx="8" fill="#ffffff" stroke="#9d4edd" stroke-width="1.5"/>
+<text x="192.5" y="912" font-size="13" font-weight="bold" fill="#1f2933" text-anchor="middle">POST /route/plan</text>
+<text x="192.5" y="932" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">Hybrid Genetic Search (PyVRP)</text>
+<text x="192.5" y="949" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">days × visit order, opening hours,</text>
+<text x="192.5" y="966" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">OSRM road times</text>
+<rect x="263" y="880" width="66" height="20" rx="10" fill="#7b2cbf" stroke="#7b2cbf" stroke-width="1.5"/>
+<text x="296.0" y="894" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">Routing</text>
+<rect x="370" y="890" width="285" height="98" rx="8" fill="#ffffff" stroke="#9d4edd" stroke-width="1.5"/>
+<text x="512.5" y="912" font-size="13" font-weight="bold" fill="#1f2933" text-anchor="middle">POST /repair/plan</text>
+<text x="512.5" y="932" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">OR-Tools CP-SAT</text>
+<text x="512.5" y="949" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">minimum-perturbation repair</text>
+<text x="512.5" y="966" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">of an active trip</text>
+<rect x="535" y="880" width="114" height="20" rx="10" fill="#7b2cbf" stroke="#7b2cbf" stroke-width="1.5"/>
+<text x="592.0" y="894" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">G5 Adaptation</text>
+<rect x="690" y="890" width="285" height="98" rx="8" fill="#ffffff" stroke="#9d4edd" stroke-width="1.5"/>
+<text x="832.5" y="912" font-size="13" font-weight="bold" fill="#1f2933" text-anchor="middle">POST /kg/build · /kg/context</text>
+<text x="832.5" y="932" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">networkx knowledge graph</text>
+<text x="832.5" y="949" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">attraction, district, category, month;</text>
+<text x="832.5" y="966" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">NEAR edges from road times</text>
+<rect x="863" y="880" width="106" height="20" rx="10" fill="#7b2cbf" stroke="#7b2cbf" stroke-width="1.5"/>
+<text x="916.0" y="894" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">G6 Sri Lanka</text>
+<rect x="1010" y="890" width="285" height="98" rx="8" fill="#ffffff" stroke="#9d4edd" stroke-width="1.5"/>
+<text x="1152.5" y="912" font-size="13" font-weight="bold" fill="#1f2933" text-anchor="middle">POST /assistant/chat · /explain</text>
+<text x="1152.5" y="932" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">RAG: hybrid retrieval (SBERT 70%</text>
+<text x="1152.5" y="949" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">+ keywords 30%) → fact sheet →</text>
+<text x="1152.5" y="966" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">LLM → unsupported-claim check</text>
+<rect x="1207" y="880" width="82" height="20" rx="10" fill="#7b2cbf" stroke="#7b2cbf" stroke-width="1.5"/>
+<text x="1248.0" y="894" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">Assistant</text>
+<text x="50" y="1015" font-size="12" font-weight="normal" fill="#5a189a" text-anchor="start" font-style="italic">Artifacts loaded at start-up: kg.json (knowledge graph), embeddings.npz (SBERT cache), catalog.json, trained TabPFN model (kept offline), evaluation results.</text>
+<rect x="1340" y="860" width="330" height="130" rx="14" fill="#fff4e6" stroke="#d9480f" stroke-width="2"/>
+<text x="1355" y="888" font-size="17" font-weight="bold" fill="#d9480f" text-anchor="start">Local LLM</text>
+<rect x="1355" y="900" width="300" height="78" rx="8" fill="#ffffff" stroke="#d9480f" stroke-width="1.5"/>
+<text x="1505.0" y="922" font-size="13" font-weight="bold" fill="#1f2933" text-anchor="middle">Ollama (port 11434)</text>
+<text x="1505.0" y="942" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">Llama 3.2 3B · runs on the laptop</text>
+<text x="1505.0" y="959" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">free, private, works offline</text>
+<line x1="1257" y1="940" x2="1353" y2="940" stroke="#d9480f" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="30" y="1065" width="1290" height="200" rx="14" fill="#f5f7fa" stroke="#52606d" stroke-width="2"/>
+<text x="50" y="1093" font-size="17" font-weight="bold" fill="#52606d" text-anchor="start">4  Offline data and evaluation pipeline (run by the developer)</text>
+<rect x="50" y="1110" width="285" height="98" rx="8" fill="#ffffff" stroke="#7b8794" stroke-width="1.5"/>
+<text x="192.5" y="1132" font-size="13" font-weight="bold" fill="#1f2933" text-anchor="middle">Data sources (12, cited)</text>
+<text x="192.5" y="1152" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">Trip Planner dataset · tourism reviews</text>
+<text x="192.5" y="1169" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">(Mendeley, Hugging Face, Kaggle)</text>
+<text x="192.5" y="1186" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">OpenStreetMap · Wikidata · Wikipedia</text>
+<line x1="338" y1="1159" x2="367" y2="1159" stroke="#52606d" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="370" y="1110" width="285" height="98" rx="8" fill="#ffffff" stroke="#7b8794" stroke-width="1.5"/>
+<text x="512.5" y="1132" font-size="13" font-weight="bold" fill="#1f2933" text-anchor="middle">Import + cleaning (Node)</text>
+<text x="512.5" y="1152" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">attractions:import · data:sources</text>
+<text x="512.5" y="1169" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">coordinate and description review</text>
+<text x="512.5" y="1186" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">provenance columns → MongoDB</text>
+<line x1="658" y1="1159" x2="687" y2="1159" stroke="#52606d" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="690" y="1110" width="285" height="98" rx="8" fill="#ffffff" stroke="#7b8794" stroke-width="1.5"/>
+<text x="832.5" y="1132" font-size="13" font-weight="bold" fill="#1f2933" text-anchor="middle">Build + train</text>
+<text x="832.5" y="1152" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">kg:build · travel-times:export (OSRM)</text>
+<text x="832.5" y="1169" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">reviews:convert → relevance:train</text>
+<text x="832.5" y="1186" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">(TabPFN fine-tuning)</text>
+<line x1="978" y1="1159" x2="1007" y2="1159" stroke="#52606d" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="1010" y="1110" width="285" height="98" rx="8" fill="#ffffff" stroke="#7b8794" stroke-width="1.5"/>
+<text x="1152.5" y="1132" font-size="13" font-weight="bold" fill="#1f2933" text-anchor="middle">Evaluation (Python)</text>
+<text x="1152.5" y="1152" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">ranking · conformal · route (HGS vs</text>
+<text x="1152.5" y="1169" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">OR-Tools GLS) · assistant (recall,</text>
+<text x="1152.5" y="1186" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">faithfulness) → evaluation summary</text>
+<text x="50" y="1240" font-size="12" font-weight="normal" fill="#3e4c59" text-anchor="start" font-style="italic">pytest (88 tests) for the intelligence service · node:test (117 tests) for the backend</text>
+<rect x="1340" y="1065" width="330" height="200" rx="14" fill="#ffffff" stroke="#9aa5b1" stroke-width="1.5"/>
+<text x="1355" y="1093" font-size="15" font-weight="bold" fill="#3e4c59" text-anchor="start">Research gaps addressed</text>
+<text x="1355" y="1118" font-size="12" font-weight="normal" fill="#3e4c59" text-anchor="start">G1  Popularity bias → Plackett-Luce</text>
+<text x="1355" y="1135" font-size="12" font-weight="normal" fill="#3e4c59" text-anchor="start">G2  Limited diversity → MAP-Elites</text>
+<text x="1355" y="1152" font-size="12" font-weight="normal" fill="#3e4c59" text-anchor="start">G3  Cold start → SBERT / TabPFN</text>
+<text x="1355" y="1169" font-size="12" font-weight="normal" fill="#3e4c59" text-anchor="start">G4  Context → rules, weather, KG,</text>
+<text x="1355" y="1186" font-size="12" font-weight="normal" fill="#3e4c59" text-anchor="start">       conformal prediction</text>
+<text x="1355" y="1203" font-size="12" font-weight="normal" fill="#3e4c59" text-anchor="start">G5  Dynamic adaptation → CP-SAT</text>
+<text x="1355" y="1220" font-size="12" font-weight="normal" fill="#3e4c59" text-anchor="start">G6  Sri Lanka scope → dataset + KG</text>
+<text x="1355" y="1237" font-size="12" font-weight="normal" fill="#3e4c59" text-anchor="start">+ Routing (HGS) · RAG assistant</text>
+<text x="850.0" y="1300" font-size="12" font-weight="normal" fill="#7b8794" text-anchor="middle" font-style="italic">Solid arrows: runtime requests. Dashed: calls to external services over the internet. Ports are local development defaults.</text>
+</svg>

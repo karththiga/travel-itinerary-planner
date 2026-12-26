@@ -7,6 +7,10 @@ const { buildReference, sampleFor } = require('./catalogSampleService');
 const { descriptionFor } = require('./descriptionSourceService');
 const { coordinatesFor } = require('./coordinateSourceService');
 
+// coord_source_id values meaning "a reviewed lookup in data/attractionCoordinates.json" (DATA-05).
+// Such a row's coordinates come from that file and replace the stored ones (DATA-07).
+const LOOKED_UP_SOURCES = new Set(['openstreetmap', 'wikidata']);
+
 // RFC 4180 CSV: quoted fields, doubled quotes, commas and newlines inside quotes, CRLF or LF.
 function parseCsv(text) {
   const rows = [];
@@ -176,6 +180,7 @@ function mapRow(row, photos = {}) {
   const category = categoryFor(row);
   return {
     catalogId: row.attraction_id,
+    coordSourceId: row.coord_source_id?.trim() || undefined,
     names: [name, ...aliases],
     refresh: {
       ...parseEntryFee(row.entry_fee_lkr),
@@ -277,6 +282,7 @@ function planEntries(rows, { photos = {}, lesserKnownRows = [], descriptions = {
   const core = rows.map((row) => mapRow(row, photos));
   const reference = buildReference(core);
   const skipped = [];
+  const uncredited = [];
   const lesser = lesserKnownRows.flatMap((row) => {
     const reason = lesserKnownSkipReason(row);
     if (reason) {
@@ -290,21 +296,25 @@ function planEntries(rows, { photos = {}, lesserKnownRows = [], descriptions = {
   for (const entry of [...core, ...lesser]) {
     const fetched = entry.fill.description ? null : descriptionFor(descriptions[entry.catalogId]);
     if (fetched) Object.assign(entry.fill, fetched);
-    const located = entry.fill.latitude === undefined ? coordinatesFor(coordinates[entry.catalogId]) : null;
+    const lookedUp = LOOKED_UP_SOURCES.has(entry.coordSourceId);
+    const located = entry.fill.latitude === undefined || lookedUp ? coordinatesFor(coordinates[entry.catalogId]) : null;
     if (located) Object.assign(entry.fill, located);
+    // Without its reviewed entry the row keeps the CSV coordinates (the same values) but no credit.
+    if (lookedUp && located) entry.replaceCoordinates = true;
+    else if (lookedUp) uncredited.push(entry.catalogId);
   }
   const entries = [...core, ...lesser].map((entry) => {
     const { values } = sampleFor(entry, reference);
     return { ...entry, sample: values };
   });
-  return { entries, skipped };
+  return { entries, skipped, uncredited };
 }
 
 // Plans the import against the database, then applies it unless dryRun is set.
 async function importCatalog(rows, {
   dryRun = false, photos = {}, lesserKnownRows = [], descriptions = {}, coordinates = {},
 } = {}) {
-  const { entries, skipped } = planEntries(rows, { photos, lesserKnownRows, descriptions, coordinates });
+  const { entries, skipped, uncredited } = planEntries(rows, { photos, lesserKnownRows, descriptions, coordinates });
   const seen = new Set();
   for (const { catalogId } of entries) {
     if (seen.has(catalogId)) throw new Error(`Duplicate attraction_id ${catalogId}.`);
@@ -314,7 +324,7 @@ async function importCatalog(rows, {
   for (const entry of entries) {
     for (const field of Object.keys(entry.sample)) sampled[field] = (sampled[field] ?? 0) + 1;
   }
-  const summary = { inserted: [], updated: [], linked: [], conflicts: [], skipped, sampled };
+  const summary = { inserted: [], updated: [], linked: [], conflicts: [], skipped, sampled, uncredited };
   const claimed = new Map();
   for (const entry of entries) {
     const existing = await attractions.findCatalogMatch(entry.catalogId, entry.names);
@@ -339,5 +349,5 @@ async function importCatalog(rows, {
 
 module.exports = {
   parseCsv, parseEntryFee, parseOpeningHours, parseBestMonths, categoryFor, mapRow, mapLesserKnownRow,
-  lesserKnownId, lesserKnownSkipReason, planEntries, importCatalog,
+  lesserKnownId, lesserKnownSkipReason, planEntries, importCatalog, LOOKED_UP_SOURCES,
 };

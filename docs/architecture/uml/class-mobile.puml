@@ -1,0 +1,245 @@
+@startuml class-mobile
+!include style.iuml
+!include style-ea.iuml
+title ExploreLanka · Class diagram 3 of 3: Flutter mobile app (app → presentation → data → core/network)
+left to right direction
+skinparam nodesep 14
+skinparam ranksep 80
+hide empty members
+skinparam classAttributeIconSize 0
+
+package "lib/app «wiring»" {
+  class TravelApp <<StatefulWidget>> {
+    -_auth : AuthRepository
+    -_tripPlanning : TripPlanningRepository
+    -_savedTrips, _bookings, _assistant ...
+    +initState() : creates repositories
+  }
+  class SignedInShell <<StatefulWidget>> {
+    tabs : Home | Explore | Plan | Saved | Profile
+  }
+}
+
+package "features/*/presentation «screens»" {
+  class HomeScreen <<screen>>
+  class ExploreScreen <<screen>>
+  class InterestPlacesScreen <<screen>>
+  class AttractionDetailsScreen <<screen>>
+  class PreferenceScreen <<screen>> {
+    collects TripPreferences
+  }
+  class RecommendationsScreen <<screen>> {
+    -_sessionId : String
+    -_ratings : Map<String, RecommendationAction>
+    -_load(regenerate)
+    -_rate(item, rating)
+    -_createRoute()
+    -_explain(item)
+  }
+  class ItineraryPreviewScreen <<screen>>
+  class DayItineraryScreen <<screen>> {
+    follow trip, mark visits,
+    check for changes
+  }
+  class DayRouteMapScreen <<screen>>
+  class SavedTripsView <<screen>>
+  class PlanChangeSheet <<screen>>
+  class BookingScreen <<screen>>
+  class BookingHistoryScreen <<screen>>
+  class AssistantScreen <<screen>>
+  class ExplanationSheet <<screen>>
+  class AuthScreen <<screen>>
+  class PasswordResetScreen <<screen>>
+  class ProfileScreen <<screen>>
+}
+
+package "features/*/data «repositories»" {
+  class AuthRepository <<ChangeNotifier>> {
+    +signedIn : bool
+    +profile : AccountProfile
+    +sessionToken : String?
+    +restoreSession()
+    +authenticate(email, password, signup)
+    +accountRequest(method, path, body)
+    +updateProfile() / logout()
+    +requestPasswordReset() / resetPassword()
+  }
+  class AttractionRepository {
+    +getAttractions() : List<Attraction>
+  }
+  class BookmarkRepository {
+    +load() : Set<String>
+    +setSaved(key, saved)
+  }
+  class TripPlanningRepository {
+    -_sessionToken : String? Function()
+    +recommend(prefs, excluded, previous) : List<Recommendation>
+    +sendFeedback(prefs, sessionId, actions)
+    +createRoute(ids) : List<Attraction>
+    +itinerary(prefs, ids) : Itinerary?
+    +roadRoute(...) : RoadRoute?
+  }
+  class SavedTripRepository {
+    +load() / save() / remove()
+    +setStartDate() / setStatus()
+    +check(id) : (SavedTrip, TripCheck)
+    +accept(id, proposalId) : SavedTrip
+  }
+  class BookingRepository {
+    +hotels() / list() / create()
+    +review() / checkout() : Uri
+    +completeDemo()
+  }
+  class AssistantRepository {
+    +ask(question, history, trip) : AssistantMessage
+    +explain(...) : Explanation
+  }
+}
+
+package "features/*/data «models»" {
+  class TripPreferences {
+    interests : List<String>
+    tripDays : int
+    budget : double
+    groupType, transport : String
+    startDate : DateTime?
+    groupSize : int?
+    +toJson()
+  }
+  class Recommendation {
+    attraction : Attraction
+    matches : List<String>
+    discovery : bool
+    reasons : List<String>
+    context : RecommendationContext?
+  }
+  class RecommendationContext {
+    reasons : List<String>
+    uncertain : bool
+    weather : TripWeather?
+  }
+  enum RecommendationAction {
+    select
+    bookmark
+    remove
+    like
+    dislike
+  }
+  class Attraction {
+    id, name, district, category : String
+    latitude, longitude : double
+    admission, photo, sources
+  }
+  class Itinerary {
+    startDate, transport, optimizer
+    days : List<ItineraryDay>
+  }
+  class ItineraryDay {
+    day : int
+    date : String?
+    activities : List<ItineraryActivity>
+  }
+  class ItineraryActivity {
+    id, attractionId : String
+    start, end : int
+    status : String
+    late : bool
+  }
+  class SavedTrip {
+    id : String
+    preferences : TripPreferences
+    stops : List<Attraction>
+    itinerary : Itinerary?
+    proposal : TripProposal?
+  }
+  class TripProposal
+  class Booking {
+    status, visitDate : String
+    pricing : BookingPricing
+  }
+  class AssistantMessage {
+    text : String
+    sources : List<AssistantSource>
+    mode : String
+  }
+  class Explanation
+  class AccountProfile
+}
+
+package "core/network" {
+  class ApiService {
+    -_client : http.Client
+    +authenticate(...)
+    +accountRequest(token, method, path, body)
+    +planTrip(endpoint, fields, token?)
+    +askAssistant(action, body)
+    +fetchAttractions()
+    +logout(token)
+  }
+}
+
+TravelApp *-- AuthRepository
+TravelApp *-- AttractionRepository
+TravelApp *-- BookmarkRepository
+TravelApp *-- TripPlanningRepository
+TravelApp *-- SavedTripRepository
+TravelApp *-- BookingRepository
+TravelApp *-- AssistantRepository
+TravelApp --> SignedInShell : signed in
+TravelApp --> AuthScreen : signed out
+SignedInShell --> HomeScreen
+SignedInShell --> ExploreScreen
+SignedInShell --> InterestPlacesScreen
+SignedInShell --> AttractionDetailsScreen
+SignedInShell --> PreferenceScreen
+SignedInShell --> RecommendationsScreen : after preferences
+SignedInShell --> ItineraryPreviewScreen : open saved trip
+SignedInShell --> SavedTripsView
+SignedInShell --> ProfileScreen
+SignedInShell --> AssistantScreen
+AuthScreen --> PasswordResetScreen
+AttractionDetailsScreen --> BookingScreen
+RecommendationsScreen --> ItineraryPreviewScreen
+RecommendationsScreen --> ExplanationSheet : Why this?
+ItineraryPreviewScreen --> DayItineraryScreen
+ItineraryPreviewScreen --> BookingScreen
+ItineraryPreviewScreen --> AssistantScreen
+DayItineraryScreen --> DayRouteMapScreen
+DayItineraryScreen --> PlanChangeSheet : check for changes
+ProfileScreen --> BookingHistoryScreen
+BookingScreen --> BookingHistoryScreen
+
+RecommendationsScreen ..> TripPlanningRepository
+RecommendationsScreen ..> AssistantRepository
+SavedTripsView ..> SavedTripRepository
+DayItineraryScreen ..> SavedTripRepository
+BookingScreen ..> BookingRepository
+AssistantScreen ..> AssistantRepository
+HomeScreen ..> AttractionRepository
+ProfileScreen ..> AuthRepository
+
+AuthRepository ..> ApiService
+AttractionRepository ..> ApiService
+TripPlanningRepository ..> ApiService
+AssistantRepository ..> ApiService
+TripPlanningRepository ..> AuthRepository : sessionToken
+BookmarkRepository ..> AuthRepository : accountRequest
+SavedTripRepository ..> AuthRepository : accountRequest
+BookingRepository ..> AuthRepository : accountRequest
+
+TripPlanningRepository ..> Recommendation : returns
+TripPlanningRepository ..> RecommendationAction
+TripPlanningRepository ..> Itinerary : returns
+Recommendation *-- Attraction
+Recommendation *-- RecommendationContext
+SavedTrip *-- TripPreferences
+SavedTrip *-- Itinerary
+SavedTrip *-- TripProposal
+Itinerary "1" *-- "*" ItineraryDay
+ItineraryDay "1" *-- "*" ItineraryActivity
+SavedTripRepository ..> SavedTrip : returns
+BookingRepository ..> Booking : returns
+AssistantRepository ..> AssistantMessage : returns
+AssistantRepository ..> Explanation : returns
+AuthRepository ..> AccountProfile
+@enduml

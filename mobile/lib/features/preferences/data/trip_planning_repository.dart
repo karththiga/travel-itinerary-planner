@@ -141,7 +141,9 @@ class TripWeather {
 }
 
 /// What a traveller did with a suggestion: kept it in a route, bookmarked it, or removed it.
-enum RecommendationAction { select, bookmark, remove }
+/// Feedback on a suggestion (REC-04). [select], [bookmark] and [remove] are implicit;
+/// [like] and [dislike] are the explicit thumbs on each card.
+enum RecommendationAction { select, bookmark, remove, like, dislike }
 
 class RoadRoute {
   const RoadRoute(
@@ -158,9 +160,13 @@ class RoadRoute {
 }
 
 class TripPlanningRepository {
-  const TripPlanningRepository(this._api);
+  const TripPlanningRepository(this._api, {this._sessionToken});
 
   final ApiService _api;
+
+  /// Reads the signed-in session token, so feedback from one person's trips can be grouped
+  /// under an anonymous participant id on the server.
+  final String? Function()? _sessionToken;
 
   Future<List<Recommendation>> recommend(
     TripPreferences preferences, {
@@ -191,7 +197,7 @@ class TripPlanningRepository {
           for (final entry in actions.entries)
             {'attractionId': entry.key, 'action': entry.value.name},
         ],
-      });
+      }, token: _sessionToken?.call());
     } catch (_) {
       // Feedback is optional.
     }

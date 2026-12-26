@@ -1,0 +1,58 @@
+@startuml sequence-assistant
+!include style.iuml
+title ExploreLanka · Sequence 4: Travel assistant chat (RAG with a local LLM)
+autonumber
+skinparam maxMessageSize 250
+
+actor Traveller as U
+box "Flutter app" #FBFDFE
+  participant "Assistant\nScreen" as UI
+  participant "Assistant\nRepository" as Repo
+end box
+box "Express API (Node.js)" #FBFDFE
+  participant "assistant\nController" as Ctl
+  participant "assistant\nService" as Svc
+end box
+participant "Open-Meteo" as OM
+box "Intelligence service (FastAPI)" #FBFDFE
+  participant "/assistant/chat" as API
+  participant "Knowledge\n(retriever)" as K
+  participant "answer\n(compose)" as C
+end box
+participant "Ollama\nllama3.2:3b" as L
+
+U -> UI : ask a question
+UI -> Repo : ask(question, history, trip?)
+Repo -> Ctl : POST /api/assistant/chat
+note right of Ctl : rate limit: 20 requests / minute
+Ctl -> Svc : chat(input)
+opt question is about a planned trip
+  Svc -> OM : forecast for the trip days
+  OM --> Svc : weather
+end
+Svc -> API : POST /assistant/chat {question, history, trip, weather}
+activate API
+API -> K : retrieve(question, trip ids, history)
+K -> K : hybrid score = 0.7 × SBERT cosine\n+ 0.3 × keyword overlap; named places first
+K --> API : top fact sheets (attractions + KG nearby)
+API -> C : facts_text(documents, trip, weather)\ntagged [S1..], [T], [W]
+API -> L : chat(system prompt: answer only from facts)
+alt Ollama available
+  L --> API : answer text
+  API -> C : cite() sources; unverified() flags times,\nLKR amounts and places not in the facts
+  C --> API : Answer(mode = "llm")
+else Ollama not running
+  L --> API : LLMUnavailable
+  API -> C : retrieval_answer(documents)
+  C --> API : Answer(mode = "retrieval")
+end
+API --> Svc : {answer, mode, sources, unverified, model}
+deactivate API
+alt intelligence service down
+  Svc --> Ctl : AssistantUnavailableError → 503
+end
+Svc --> Ctl : answer
+Ctl --> Repo : 200 JSON
+Repo --> UI : AssistantMessage
+UI --> U : answer with sources
+@enduml

@@ -1,0 +1,130 @@
+@startuml er
+!include style.iuml
+title ExploreLanka · Entity-relationship diagram (MongoDB)
+hide circle
+skinparam linetype ortho
+skinparam nodesep 60
+skinparam ranksep 60
+
+entity "users" as User {
+  * _id : ObjectId <<PK>>
+  --
+  * email : String <<unique>>
+  * passwordHash : String
+  fullName : String
+  phoneNumber : String (E.164)
+  role : traveler | admin
+  bookmarks : String[]
+  passwordReset : { digest, expiresAt }
+  passwordResetAt : Date
+  createdAt, updatedAt : Date
+}
+
+entity "savedTrips\n<<embedded in users>>" as SavedTrip #FDE8D6 {
+  * id : String
+  --
+  * preferences : { interests, tripDays, budget,
+      groupType, transport, startDate?, groupSize? }
+  * stops : attraction snapshots[]
+  itinerary : { startDate, transport, optimizer,
+      dayStart, dayEnd, lunch, days[ day, date,
+      activities[ id, attractionId, start, end,
+      travelMinutes, status, late ] ] }
+  proposal : repaired plan awaiting acceptance
+}
+
+entity "sessions" as Session {
+  * _id : ObjectId <<PK>>
+  --
+  * tokenHash : String <<unique>>
+  * user : ObjectId <<FK users>>
+  * expiresAt : Date <<TTL index>>
+  passwordResetAt : Date
+}
+
+entity "attractions" as Attraction {
+  * _id : ObjectId <<PK>>
+  --
+  catalogId : String <<unique>>
+  * name : String
+  aliases : String[]
+  * location : String
+  * district : String
+  province : String
+  * category : String
+  interests : String[]
+  description : String
+  * latitude, longitude : Number
+  openingTime, closingTime : String
+  estimatedVisitDuration : Number (min)
+  entryFee, localEntryFee : Number (LKR)
+  freeAdmission : Boolean
+  environment : Indoor | Outdoor | Both
+  popularityScore : Number
+  avgRating : Number (0–5)
+  bestMonths : Number[]
+  catalogSource : core | lesser-known
+  sampleFields : String[]
+  archived : Boolean
+  photo, descriptionSource,
+  coordinateSource : provenance { … }
+}
+
+entity "hotels" as Hotel {
+  * _id : ObjectId <<PK>>
+  --
+  * name : String
+  * district : String
+  nightlyRateMinor : Integer
+  active : Boolean
+}
+
+entity "bookings" as Booking {
+  * _id : ObjectId <<PK>>
+  --
+  traveler : ObjectId <<FK users>>
+  * attraction : ObjectId <<FK attractions>>
+  type : attraction | itinerary
+  * guestName, guestEmail : String
+  * attractionName : String
+  * visitDate : String (YYYY-MM-DD)
+  * partySize : Number
+  * status : pending | confirmed |
+      completed | cancelled
+  requestKey : String <<unique>>
+  itinerary : { tripDays, stops[ attraction, name, day ] }
+  hotel : { id <<FK hotels>>, name, district, checkoutDate }
+  pricing : { currency, admission[], lodging,
+      platformFee, total, demo }
+  payment : { state, mode, method,
+      orderId, expiresAt, reference }
+  createdAt, updatedAt : Date
+}
+
+entity "recommendationfeedbacks" as Feedback {
+  * _id : ObjectId <<PK>>
+  --
+  * sessionId : String
+  participant : String (pseudonym)
+  * attraction : ObjectId <<FK attractions>>
+  * action : select | bookmark | remove |
+      like | dislike
+  * preferences : { interests, tripDays, budget,
+      groupType, transport, groupSize? }
+  createdAt : Date
+}
+
+User ||--o{ Session : "signs in with"
+User ||--o{ SavedTrip : "owns (embedded)"
+User |o--o{ Booking : "makes"
+Attraction ||--o{ Booking : "is booked in"
+Hotel |o..o{ Booking : "stays at (snapshot id)"
+Attraction ||--o{ Feedback : "is rated in"
+SavedTrip }o..o{ Attraction : "visits (snapshot ids)"
+User }o..o{ Attraction : "bookmarks (key strings)"
+
+note bottom of Feedback
+  participant = "p-" + SHA-256 prefix of the account id:
+  groups one person's sessions without storing the account.
+end note
+@enduml

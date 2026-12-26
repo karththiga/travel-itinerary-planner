@@ -1,10 +1,13 @@
 // Recommendation feedback → training labels for the relevance model (REC-04).
-// select (kept when creating a route) and bookmark are positive; remove is negative.
+// select (kept when creating a route), bookmark and like are positive; remove and dislike are
+// negative. like and dislike are the explicit thumbs on each suggestion; the others are implicit.
+const { createHash } = require('node:crypto');
 const feedback = require('../repositories/feedbackRepository');
+const auth = require('./authService');
 const attractions = require('../repositories/attractionRepository');
 const { readPreferences } = require('./recommendationService');
 
-const ACTIONS = { select: 1, bookmark: 1, remove: 0 };
+const ACTIONS = { select: 1, bookmark: 1, like: 1, remove: 0, dislike: 0 };
 const MAX_EVENTS = 12;
 const objectId = (value) => typeof value === 'string' && /^[a-f0-9]{24}$/i.test(value);
 
@@ -17,37 +20,50 @@ function readFeedback(body) {
       !events.every((event) => objectId(event?.attractionId) && Object.hasOwn(ACTIONS, event?.action))) {
     return null;
   }
-  const { interests, tripDays, budget, groupType, transport } = parsed;
+  const { interests, tripDays, budget, groupType, transport, groupSize } = parsed;
   return {
     sessionId,
-    preferences: { interests, tripDays, budget, groupType, transport },
+    preferences: { interests, tripDays, budget, groupType, transport, ...(groupSize !== undefined && { groupSize }) },
     events: events.map(({ attractionId, action }) => ({ attractionId, action })),
   };
 }
 
-async function record({ sessionId, preferences, events }) {
+// One-way pseudonym for an account: the same person always gets the same id, and the export
+// carries no account id, email or name.
+function participantId(userId) {
+  return `p-${createHash('sha256').update(`explorelanka-feedback:${userId}`).digest('hex').slice(0, 16)}`;
+}
+
+// The pseudonym of the signed-in user, or null when the request has no valid session.
+async function participantFor(token) {
+  const userId = await auth.optionalUserId(token);
+  return userId ? participantId(String(userId)) : null;
+}
+
+async function record({ sessionId, preferences, events, participant }) {
   const known = new Set((await attractions.listByIds(events.map((event) => event.attractionId)))
     .map((attraction) => String(attraction._id)));
   const valid = events.filter((event) => known.has(event.attractionId));
   if (valid.length) {
     await feedback.record(valid.map(({ attractionId, action }) => ({
-      sessionId, attraction: attractionId, action, preferences,
+      sessionId, ...(participant && { participant }), attraction: attractionId, action, preferences,
     })));
   }
   return valid.length;
 }
 
 // One label per session and attraction: the latest action wins, so a bookmark followed by a
-// removal counts as not relevant.
+// removal counts as not relevant. Labels are grouped by participant when known, so training
+// keeps all of one person's sessions in the same split; otherwise by session.
 function toTrainingRows(events) {
   const latest = new Map();
   for (const event of events) latest.set(`${event.sessionId}:${event.attraction}`, event);
   return [...latest.values()].map((event) => ({
-    travellerId: event.sessionId,
+    travellerId: event.participant ?? event.sessionId,
     attractionId: String(event.attraction),
     preferences: event.preferences,
     label: ACTIONS[event.action],
   }));
 }
 
-module.exports = { readFeedback, record, toTrainingRows, ACTIONS };
+module.exports = { readFeedback, participantId, participantFor, record, toTrainingRows, ACTIONS };

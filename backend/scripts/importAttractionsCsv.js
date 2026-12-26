@@ -59,6 +59,9 @@ async function main() {
     console.log(`${summary.skipped.length} lesser-known candidates not imported (existing, duplicate, or not an attraction).`);
     const sampled = Object.entries(summary.sampled).map(([field, count]) => `${field} ${count}`).join(', ');
     if (sampled) console.log(`Sample placeholders (listed in each record's sampleFields): ${sampled}`);
+    if (summary.uncredited.length) {
+      console.warn(`coord_source_id names a reviewed lookup, but ${coordinatesFile} has no entry (coordinates kept, no credit): ${summary.uncredited.join(', ')}`);
+    }
   } finally {
     await mongoose.disconnect();
   }

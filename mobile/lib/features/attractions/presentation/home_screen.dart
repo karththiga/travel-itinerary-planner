@@ -5,6 +5,7 @@ import '../data/attraction.dart';
 import '../data/admission.dart';
 import '../data/featured_destination.dart';
 import '../data/travel_interest.dart';
+import 'attraction_card.dart';
 import 'destination_card.dart';
 
 const _interests = {
@@ -209,16 +210,24 @@ class HomeScreen extends StatelessWidget {
                           in places.take(3).take(places.length ~/ 2))
                         Card(
                           margin: const EdgeInsets.only(bottom: 8),
-                          child: ListTile(
-                            leading: const Icon(
-                              Icons.place_outlined,
-                              color: exploreTeal,
-                            ),
-                            title: Text(place.name),
-                            subtitle: Text(
-                              '${place.district}\nEntry · ${place.admissionLabel}',
-                            ),
+                          clipBehavior: Clip.antiAlias,
+                          child: InkWell(
                             onTap: () => onExplore(place.name),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                SizedBox(
+                                  height: 120,
+                                  child: AttractionPhoto(place: place),
+                                ),
+                                ListTile(
+                                  title: Text(place.name),
+                                  subtitle: Text(
+                                    '${place.district}\nEntry · ${place.admissionLabel}',
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                     ],

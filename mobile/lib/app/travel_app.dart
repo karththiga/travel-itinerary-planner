@@ -54,7 +54,10 @@ class _TravelAppState extends State<TravelApp> {
     _auth = AuthRepository(api, const FlutterSecureStorage());
     _attractions = AttractionRepository(api);
     _bookmarks = BookmarkRepository(_auth);
-    _tripPlanning = TripPlanningRepository(api);
+    _tripPlanning = TripPlanningRepository(
+      api,
+      sessionToken: () => _auth.sessionToken,
+    );
     _savedTrips = SavedTripRepository(_auth);
     _bookings = BookingRepository(_auth);
     _assistant = AssistantRepository(api);

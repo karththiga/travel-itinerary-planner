@@ -1,0 +1,35 @@
+' Enterprise Architect look for class diagrams: beige gradient classes on a blue background,
+' visibility shown as text (# protected, + public), attributes in maroon, operations in dark green.
+skinparam dpi 170
+skinparam shadowing false
+skinparam defaultFontName "Tahoma"
+skinparam defaultFontSize 12
+skinparam BackgroundColor #C3CFE8/#EEF2FB
+skinparam titleFontSize 20
+skinparam titleFontStyle bold
+skinparam roundCorner 0
+skinparam classAttributeIconSize 0
+skinparam ClassBackgroundColor #FFFFFF/#F2E3C6
+skinparam ClassBorderColor #5A4A30
+skinparam ClassBorderThickness 1
+skinparam ClassHeaderBackgroundColor #FFFFFF/#F2E3C6
+skinparam ClassFontStyle bold
+skinparam ClassFontSize 13
+skinparam ClassAttributeFontColor #000000
+skinparam ClassStereotypeFontColor #555555
+skinparam PackageBackgroundColor #FFFFFF40
+skinparam PackageBorderColor #5A4A30
+skinparam ArrowColor #000000
+skinparam ArrowThickness 1
+skinparam ArrowFontSize 11
+skinparam NoteBackgroundColor #FFFFE1
+skinparam NoteBorderColor #5A4A30
+hide circle
+hide empty members
+' A(x) = protected attribute line, O(x) = public operation line.
+!function A($t)
+!return "# <color:#8B1A1A>" + $t + "</color>"
+!endfunction
+!function O($t)
+!return "+ <color:#0B5345>" + $t + "</color>"
+!endfunction
