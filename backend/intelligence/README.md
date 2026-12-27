@@ -60,8 +60,8 @@ Without a trained model, `/recommend/rank` scores candidates with SBERT cosine s
    Blank `trip_days`, `budget_lkr`, `group_type`, and `transport` values are allowed when unknown. An optional `source` column separates label sources in the evaluation.
 
 2. Optionally, add app feedback with `npm run feedback:export`, and convert the review export with `npm run reviews:convert` (DATA-06). The conversion writes `data/labelled/reviews_relevance.csv` (leave-one-out "visited" labels with popularity-matched negatives) and `review_texts.json` (review-text profiles that the `cos_review_profile` feature uses). Training reads both automatically. Use `--labels <csv> ...` to choose the files and `--no-review-profiles` to train without profiles.
-3. Run `npm run kg:build` so the catalog snapshot is current, then run `npm run relevance:train`. Training needs at least 30 rows, 6 travellers, and both labels. It prints ROC AUC and NDCG@5 for TabPFN, SBERT, and tag matching on held-out travellers, overall and for each label source.
-4. Load the model with `curl -X POST localhost:8001/recommend/reload`, or restart the service.
+3. Run `npm run kg:build` so the catalog snapshot is current, then run `npm run relevance:train-live`. It trains LightGBM, the live model, in a few seconds and saves it to `artifacts/relevance-lightgbm/`. Training needs at least 30 rows, 6 travellers, and both labels. It prints ROC AUC and NDCG@5 for the model, SBERT, and tag matching on held-out travellers, overall and for each label source. `npm run relevance:train` trains fine-tuned TabPFN, the research model, into `artifacts/relevance/`. The service never loads TabPFN, because one prediction takes about three minutes on CPU.
+4. Load the LightGBM model with `curl -X POST localhost:8001/recommend/reload`, or restart the service. Without a saved LightGBM model, ranking uses SBERT.
 
 A test that fine-tunes real TabPFN runs only with `RUN_TABPFN=1`.
 

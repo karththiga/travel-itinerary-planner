@@ -143,6 +143,30 @@ def test_training_saves_model_metrics_and_a_traveller_disjoint_calibration_split
     assert RelevanceModel(tmp_path).source == "tabpfn"
 
 
+def test_lightgbm_trains_saves_and_is_the_only_model_the_live_loader_accepts(tmp_path):
+    from intelligence.relevance.model import LIVE_DIR, LIVE_MODELS
+
+    live = tmp_path / "live"
+    meta = train.train(_examples(14), make_embedder(), out_dir=live, model="lightgbm")
+    assert meta["model"] == "lightgbm" and meta["version"].startswith("lightgbm-")
+    assert set(meta["metrics"]["test"]) == {"lightgbm", "sbert", "tagMatch"}
+    assert (live / "lightgbm.joblib").exists() and not (live / MODEL_FILE).exists()
+    model = RelevanceModel(live, allowed=LIVE_MODELS)
+    assert model.source == "lightgbm"
+    scored, source = score(PREFS, [BEACH, TEMPLE], make_embedder(), model)
+    assert source == "lightgbm" and any(reason.startswith("Predicted relevance") for reason in scored[0].reasons)
+    calibration = json.loads((live / "calibration.json").read_text())
+    assert calibration["version"] == meta["version"]
+
+    research = tmp_path / "research"
+    train.train(_examples(14), make_embedder(), out_dir=research, make_classifier=lambda: NanSafeClassifier(max_iter=20))
+    assert RelevanceModel(research).source == "tabpfn"
+    assert RelevanceModel(research, allowed=LIVE_MODELS).source == "sbert", "TabPFN is too slow to serve live"
+    assert LIVE_DIR.name == "relevance-lightgbm"
+    with pytest.raises(train.TrainingDataError, match="Unknown model"):
+        train.train(_examples(14), make_embedder(), out_dir=tmp_path / "x", model="xgboost")
+
+
 def test_catalog_ids_and_mongo_ids_both_resolve():
     catalog = [{**TEMPLE, "id": "64a", "catalogId": "A001"}]
     resolved, unknown = train.attach_attractions(
@@ -212,3 +236,45 @@ def test_ndcg_gives_tied_scores_no_credit_for_row_order():
     labels = np.array([1, 0, 0])
     assert train.ndcg_at(groups, labels, np.array([0.5, 0.5, 0.5])) == pytest.approx(0.5)
     assert train.ndcg_at(groups, labels, np.array([0.9, 0.5, 0.1])) == pytest.approx(1.0)
+
+
+def test_anchor_features_give_distance_and_district_or_nan_without_anchors():
+    kandy = {"latitude": 7.2936, "longitude": 80.6413, "district": "Kandy"}
+    galle = {"latitude": 6.0329, "longitude": 80.2168, "district": "Galle"}
+    near = features.anchor_features({"anchors": [galle, kandy]}, {**TEMPLE, **kandy})
+    assert near == {"anchor_km": pytest.approx(0.0, abs=1e-6), "anchor_same_district": 1.0}
+    far = features.anchor_features({"anchors": [galle]}, {**TEMPLE, **kandy})
+    assert 140 < far["anchor_km"] < 150 and far["anchor_same_district"] == 0.0
+    assert all(math.isnan(v) for v in features.anchor_features({}, TEMPLE).values())
+    no_coords = features.anchor_features({"anchors": [{"district": "Kandy"}]}, TEMPLE)
+    assert math.isnan(no_coords["anchor_km"]) and no_coords["anchor_same_district"] == 1.0
+    # A candidate is never its own anchor: live anchors can include places that are also candidates.
+    itself = features.anchor_features({"anchors": [{**kandy, "id": "t"}]}, {**TEMPLE, **kandy})
+    assert all(math.isnan(v) for v in itself.values())
+    other = features.anchor_features({"anchors": [{**kandy, "id": "t"}, {**galle, "id": "b"}]}, {**TEMPLE, **kandy})
+    assert 140 < other["anchor_km"] < 150 and other["anchor_same_district"] == 0.0
+
+
+def test_rank_endpoint_uses_anchor_places_sent_by_express(client):
+    anchor = {"id": "x", "latitude": 7.2936, "longitude": 80.6413, "district": "Kandy"}
+    body = client.post("/recommend/rank", json={
+        "preferences": {**PREFS, "anchors": [anchor]}, "includeFeatures": True,
+        "candidates": [{**TEMPLE, "latitude": 7.2936, "longitude": 80.6413}, BEACH],
+    }).json()
+    by_id = {item["id"]: item["features"] for item in body["items"]}
+    assert by_id["t"]["anchor_km"] == pytest.approx(0.0, abs=1e-6) and by_id["t"]["anchor_same_district"] == 1.0
+    assert by_id["b"]["anchor_km"] is None and by_id["b"]["anchor_same_district"] == 0.0
+    too_many = {**PREFS, "anchors": [anchor] * 51}
+    assert client.post("/recommend/rank", json={"preferences": too_many, "candidates": []}).status_code == 422
+
+
+def test_anchor_ids_in_a_labelled_csv_resolve_to_catalog_places(tmp_path):
+    path = tmp_path / "labels.csv"
+    path.write_text("traveller_id,interests,attraction_id,label,source,anchor_ids\n"
+                    "rv-1,Beach,A002,1,reviews,A001|A999\nrv-2,Beach,A002,0,reviews,\n")
+    catalog = [{**TEMPLE, "id": "64a", "catalogId": "A001", "latitude": 7.29, "longitude": 80.64},
+               {**BEACH, "id": "64b", "catalogId": "A002"}]
+    resolved, unknown = train.attach_attractions(train.read_labels(path), catalog)
+    assert unknown == []
+    assert resolved[0]["preferences"]["anchors"] == [{"latitude": 7.29, "longitude": 80.64, "district": "Kandy"}]
+    assert "anchors" not in resolved[1]["preferences"] and "anchorIds" not in resolved[1]["preferences"]

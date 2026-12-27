@@ -19,7 +19,7 @@ def run(preferences: dict, candidates: list[dict], scored: list, weather: dict[s
     by_id = {item["id"]: item for item in candidates}
     dates = context_rules.trip_dates(preferences)
     month = dates[0].month if dates else None
-    use_conformal = conformal is not None and model_source == "tabpfn"
+    use_conformal = conformal is not None and model_source != "sbert"
     adjusted, contexts = [], {}
     weather_used = False
     for entry in scored:

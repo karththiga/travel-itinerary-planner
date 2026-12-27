@@ -5,6 +5,12 @@ carry the semantic match; cos_review_profile compares the interests with what vi
 about the place (DATA-06). The others describe fit with budget, time, group, and transport.
 Unknown values are NaN, which TabPFN accepts natively. Review-derived labels have no budget
 or trip length, so those features are NaN for them.
+
+`preferences["anchors"]` optionally lists places the trip is built around, as
+{id, latitude, longitude, district}. For review-derived labels they are the reviewer's other visits
+(the same visits the interests are inferred from). Live requests send the traveller's saved-trip
+stops, bookmarks and places rated in the session; with none, the two anchor features are NaN.
+A candidate is never its own anchor, matching the labels, where the held-out visit is not one.
 """
 
 from __future__ import annotations
@@ -24,11 +30,33 @@ SAMPLEABLE_FIELDS = 12
 FEATURE_NAMES = [
     "cos_profile", "cos_max_selected", "cos_max_unselected", "cos_review_profile", "tag_match", "selected_interest_count",
     "fee_share", "fee_known", "visit_hours_per_day", "trip_days", "log_budget",
-    "log_popularity", "avg_rating", "rating_sampled", "sampled_share",
+    "log_popularity", "avg_rating", "rating_sampled", "sampled_share", "anchor_km", "anchor_same_district",
     *[f"env_{name.lower()}" for name in ENVIRONMENTS],
     *[f"group_{name.lower()}" for name in GROUPS],
     *[f"transport_{name.lower().replace(' ', '_')}" for name in TRANSPORTS],
 ]
+
+
+def km_between(a: dict, b: dict) -> float:
+    """Great-circle distance in km, or NaN when either place has no coordinates."""
+    if None in (a.get("latitude"), a.get("longitude"), b.get("latitude"), b.get("longitude")):
+        return math.nan
+    p1, p2 = math.radians(a["latitude"]), math.radians(b["latitude"])
+    dl = math.radians(b["longitude"] - a["longitude"])
+    cosine = math.sin(p1) * math.sin(p2) + math.cos(p1) * math.cos(p2) * math.cos(dl)
+    return 6371.0 * math.acos(max(-1.0, min(1.0, cosine)))
+
+
+def anchor_features(preferences: dict, attraction: dict) -> dict:
+    """Distance to the nearest anchor place and whether one is in the same district."""
+    own_id = attraction.get("id")
+    anchors = [a for a in preferences.get("anchors") or [] if not (own_id and a.get("id") == own_id)]
+    if not anchors:
+        return {"anchor_km": math.nan, "anchor_same_district": math.nan}
+    distances = [d for d in (km_between(attraction, anchor) for anchor in anchors) if not math.isnan(d)]
+    district = attraction.get("district")
+    return {"anchor_km": min(distances) if distances else math.nan,
+            "anchor_same_district": 1.0 if district and any(a.get("district") == district for a in anchors) else 0.0}
 
 
 def group_size(preferences: dict) -> int:
@@ -77,6 +105,7 @@ def row(preferences: dict, attraction: dict, cosines: dict) -> dict:
         "avg_rating": rating if rating is not None else math.nan,
         "rating_sampled": 1.0 if "avgRating" in sampled else 0.0,
         "sampled_share": len(sampled) / SAMPLEABLE_FIELDS,
+        **anchor_features(preferences, attraction),
     }
     for name in ENVIRONMENTS:
         values[f"env_{name.lower()}"] = 1.0 if attraction.get("environment") == name else 0.0

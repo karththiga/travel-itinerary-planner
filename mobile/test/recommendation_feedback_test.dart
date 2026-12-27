@@ -1,10 +1,12 @@
 import 'dart:convert';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:mobile/core/network/api_service.dart';
 import 'package:mobile/features/preferences/data/trip_planning_repository.dart';
+import 'package:mobile/features/preferences/presentation/recommendations_screen.dart';
 
 const _preferences = TripPreferences(
   interests: ['Nature'],
@@ -154,5 +156,66 @@ void main() {
     await repository.sendFeedback(_preferences, 'abcdef0123456789', {
       'a1': RecommendationAction.bookmark,
     });
+  });
+
+  testWidgets('sends liked, bookmarked and saved-trip places as anchors', (
+    tester,
+  ) async {
+    final anchors = <Object?>[];
+    final repository = TripPlanningRepository(
+      ApiService(
+        MockClient((request) async {
+          if (request.url.path.endsWith('/feedback')) {
+            return http.Response('{"recorded":1}', 202);
+          }
+          anchors.add(jsonDecode(request.body)['anchors']);
+          return http.Response(
+            jsonEncode({
+              'recommendations': [_recommendation()],
+            }),
+            200,
+          );
+        }),
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: RecommendationsScreen(
+          preferences: _preferences,
+          repository: repository,
+          bookmarks: ValueNotifier({'attraction:b1', 'featured:Ella'}),
+          onToggleSaved: (_) {},
+          onOpen: (_) {},
+          onSaveTrip: (_, _) async {},
+          loadTripStops: () async => ['s1', 'b1'],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    // Bookmarked attractions come before trip stops; featured bookmarks and repeats are skipped.
+    expect(anchors.single, ['b1', 's1']);
+    await tester.ensureVisible(find.byTooltip('Good suggestion'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Good suggestion'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Regenerate suggestions'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Regenerate suggestions'));
+    await tester.pumpAndSettle();
+    expect(anchors.last, ['a1', 'b1', 's1']);
+  });
+
+  test('omits anchors when there are none', () async {
+    late http.Request sent;
+    final repository = TripPlanningRepository(
+      ApiService(
+        MockClient((request) async {
+          sent = request;
+          return http.Response('{"recommendations":[]}', 200);
+        }),
+      ),
+    );
+    await repository.recommend(_preferences, excluded: [], previous: []);
+    expect(jsonDecode(sent.body), isNot(contains('anchors')));
   });
 }

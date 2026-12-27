@@ -169,6 +169,10 @@ class _SignedInShellState extends State<SignedInShell> {
           onToggleSaved: _toggleSaved,
           onOpen: _openAttraction,
           assistant: widget.assistant,
+          loadTripStops: () async => [
+            for (final trip in await widget.savedTrips.load())
+              for (final stop in trip.stops) stop.id,
+          ],
         ),
       ),
     );

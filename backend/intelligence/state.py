@@ -3,10 +3,9 @@
 from __future__ import annotations
 
 from .relevance.embedder import ARTIFACTS, MODEL_NAME, Embedder
-from .relevance.model import RelevanceModel
+from .relevance.model import LIVE_DIR, LIVE_MODELS, RelevanceModel
 from .context import rules as context_rules
 from .context.conformal import Conformal
-from .relevance.model import MODEL_DIR
 from .relevance.review_profiles import ReviewProfiles
 
 CATALOG_FILE = ARTIFACTS / "catalog.json"
@@ -26,7 +25,7 @@ def embedder() -> Embedder:
 def relevance_model() -> RelevanceModel:
     global _model
     if _model is None:
-        _model = RelevanceModel()
+        _model = RelevanceModel(LIVE_DIR, allowed=LIVE_MODELS)
     return _model
 
 
@@ -49,7 +48,7 @@ def conformal() -> Conformal | None:
     if model.classifier is None or not version:
         return None
     if _conformal.get("version") != version:
-        predictor = Conformal.load(MODEL_DIR / "calibration.json", rules()["conformal"]["alpha"])
+        predictor = Conformal.load(model.directory / "calibration.json", rules()["conformal"]["alpha"])
         _conformal.update(version=version, predictor=predictor if predictor and predictor.version == version else None)
     return _conformal["predictor"]
 
@@ -57,7 +56,7 @@ def conformal() -> Conformal | None:
 def reload_relevance_model() -> RelevanceModel:
     """Reloads the model and the review profiles, which a new conversion or build may change."""
     global _model, _profiles
-    _model = RelevanceModel()
+    _model = RelevanceModel(LIVE_DIR, allowed=LIVE_MODELS)
     _profiles = None
     _conformal.clear()
     return _model

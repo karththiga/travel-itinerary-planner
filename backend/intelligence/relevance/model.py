@@ -1,4 +1,10 @@
-"""Relevance scoring: fine-tuned TabPFN when a trained model exists, SBERT otherwise (REC-04)."""
+"""Relevance scoring: a trained classifier when one is saved, SBERT otherwise (REC-04).
+
+The live service loads LightGBM from artifacts/relevance-lightgbm. Fine-tuned TabPFN is the
+evaluated research model; it takes about three minutes per prediction on CPU, far over the 3 s
+ranking timeout, so the live loader refuses it. Folders without a "model" field in model.json
+are TabPFN (they predate LightGBM).
+"""
 
 from __future__ import annotations
 
@@ -16,6 +22,10 @@ from .review_profiles import ReviewProfiles
 MODEL_DIR = ARTIFACTS / "relevance"
 MODEL_FILE = "tabpfn.joblib"
 META_FILE = "model.json"
+# The live relevance model (REC-04 follow-up 2026-12-27): LightGBM, about 1 ms per request.
+LIVE_DIR = ARTIFACTS / "relevance-lightgbm"
+MODEL_FILES = {"tabpfn": MODEL_FILE, "lightgbm": "lightgbm.joblib"}
+LIVE_MODELS = {"lightgbm"}
 # Cold-start blend: semantic similarity, plus the explicit interest tags when the catalog has them.
 SBERT_WEIGHT = 0.6
 TAG_WEIGHT = 0.4
@@ -34,13 +44,21 @@ class Scored:
 class RelevanceModel:
     """Loads the saved classifier if its feature layout matches this code; otherwise stays empty."""
 
-    def __init__(self, directory: Path = MODEL_DIR):
+    def __init__(self, directory: Path = MODEL_DIR, allowed: set[str] | None = None):
         self.classifier = None
         self.meta: dict = {}
-        meta_path, model_path = directory / META_FILE, directory / MODEL_FILE
-        if not (meta_path.exists() and model_path.exists()):
+        self.directory = directory
+        meta_path = directory / META_FILE
+        if not meta_path.exists():
             return
         meta = json.loads(meta_path.read_text())
+        kind = meta.get("model", "tabpfn")
+        model_path = directory / MODEL_FILES.get(kind, MODEL_FILE)
+        if kind not in MODEL_FILES or not model_path.exists():
+            return
+        if allowed is not None and kind not in allowed:
+            log.warning("Ignoring the saved %s model: it is too slow for live ranking.", kind)
+            return
         if meta.get("featureNames") != features.FEATURE_NAMES:
             log.warning("Ignoring the saved relevance model: its features differ from this version.")
             return
@@ -51,7 +69,7 @@ class RelevanceModel:
 
     @property
     def source(self) -> str:
-        return "tabpfn" if self.classifier is not None else "sbert"
+        return self.meta.get("model", "tabpfn") if self.classifier is not None else "sbert"
 
     def predict(self, x: np.ndarray) -> np.ndarray:
         return np.asarray(self.classifier.predict_proba(x))[:, 1]
@@ -87,7 +105,7 @@ def reasons_for(preferences: dict, item: dict, cosines: dict, source: str, score
     closest = max(selected or features.INTERESTS, key=lambda name: per.get(name, -1))
     if closest not in matched and per.get(closest, 0) > 0.25:
         reasons.append(f"Description is similar to {closest}")
-    if source == "tabpfn":
+    if source != "sbert":
         reasons.append(f"Predicted relevance {score:.0%}")
     return reasons
 
@@ -101,7 +119,7 @@ def score(preferences: dict, candidates: list[dict], embedder: Embedder, model: 
     try:
         values = model.predict(features.matrix(rows)) if model.classifier is not None else sbert_scores(rows)
     except Exception:  # noqa: BLE001 - a broken model must not break recommendations
-        log.exception("TabPFN scoring failed; using SBERT scores.")
+        log.exception("%s scoring failed; using SBERT scores.", source)
         source, values = "sbert", sbert_scores(rows)
     scored = [
         Scored(id=item["id"], score=round(float(value), 4),

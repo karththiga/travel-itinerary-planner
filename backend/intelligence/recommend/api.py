@@ -30,6 +30,14 @@ router = APIRouter(prefix="/recommend", tags=["recommendations"])
 PLANNER_INTERESTS = ["History", "Nature", "Beach", "Wildlife", "Culture", "Adventure", "Food", "Religious"]
 
 
+class Anchor(BaseModel):
+    """A place the trip is built around (REC-04 location features): saved, bookmarked or rated."""
+    id: str | None = None
+    latitude: float | None = Field(default=None, ge=-90, le=90)
+    longitude: float | None = Field(default=None, ge=-180, le=180)
+    district: str | None = None
+
+
 class Preferences(BaseModel):
     interests: list[str] = Field(min_length=1, max_length=8)
     tripDays: int = Field(ge=1, le=60)
@@ -38,6 +46,7 @@ class Preferences(BaseModel):
     transport: str
     groupSize: int | None = Field(default=None, ge=1, le=50)
     startDate: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    anchors: list[Anchor] = Field(default_factory=list, max_length=50)
 
 
 class Candidate(BaseModel):
@@ -105,7 +114,7 @@ def rank(body: RankIn) -> dict:
         "ordered": False,
         "stages": {"relevance": source, "context": "rules"},
         "context": summary,
-        "model": model.meta.get("version") if source == "tabpfn" else None,
+        "model": model.meta.get("version") if source != "sbert" else None,
     }
     eligible = [entry for entry in scored if not contexts[entry.id]["excluded"]]
     if body.limit and eligible:

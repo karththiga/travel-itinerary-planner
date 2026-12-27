@@ -7,7 +7,10 @@ const auth = require('./authService');
 const attractions = require('../repositories/attractionRepository');
 const { readPreferences } = require('./recommendationService');
 
-const ACTIONS = { select: 1, bookmark: 1, like: 1, remove: 0, dislike: 0 };
+// Label per action. `visited` (already been there) and `similar` (too like other suggestions)
+// are thumbs-down reasons that say nothing about relevance, so they have no label: they are
+// stored, and keep a later `select` from relabelling the card, but give no training row.
+const ACTIONS = { select: 1, bookmark: 1, like: 1, remove: 0, dislike: 0, visited: null, similar: null };
 const MAX_EVENTS = 12;
 const objectId = (value) => typeof value === 'string' && /^[a-f0-9]{24}$/i.test(value);
 
@@ -53,12 +56,18 @@ async function record({ sessionId, preferences, events, participant }) {
 }
 
 // One label per session and attraction: the latest action wins, so a bookmark followed by a
-// removal counts as not relevant. Labels are grouped by participant when known, so training
-// keeps all of one person's sessions in the same split; otherwise by session.
+// removal counts as not relevant. The exception is `select`, which the app sends for every card
+// still listed when a route is created: it never replaces an earlier action of the same session,
+// so a thumbs-down kept on the list stays not relevant. Labels are grouped by participant when
+// known, so training keeps all of one person's sessions in the same split; otherwise by session.
 function toTrainingRows(events) {
   const latest = new Map();
-  for (const event of events) latest.set(`${event.sessionId}:${event.attraction}`, event);
-  return [...latest.values()].map((event) => ({
+  for (const event of events) {
+    const key = `${event.sessionId}:${event.attraction}`;
+    if (event.action === 'select' && latest.has(key)) continue;
+    latest.set(key, event);
+  }
+  return [...latest.values()].filter((event) => ACTIONS[event.action] !== null).map((event) => ({
     travellerId: event.participant ?? event.sessionId,
     attractionId: String(event.attraction),
     preferences: event.preferences,

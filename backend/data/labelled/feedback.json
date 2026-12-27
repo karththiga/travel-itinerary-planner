@@ -1,0 +1,1112 @@
+[
+  {
+    "travellerId": "p-ef3e7b685e1d8e27",
+    "attractionId": "874e9a59a6d99fd0fe1514e4",
+    "preferences": {
+      "interests": [
+        "Nature",
+        "Beach",
+        "Wildlife"
+      ],
+      "tripDays": 2,
+      "budget": 40000,
+      "groupType": "Family",
+      "transport": "Public Transport",
+      "groupSize": 5
+    },
+    "label": 1
+  },
+  {
+    "travellerId": "p-ef3e7b685e1d8e27",
+    "attractionId": "5b9d2555ec31ef4d9ccb188d",
+    "preferences": {
+      "interests": [
+        "Nature",
+        "Beach",
+        "Wildlife"
+      ],
+      "tripDays": 2,
+      "budget": 40000,
+      "groupType": "Family",
+      "transport": "Public Transport",
+      "groupSize": 5
+    },
+    "label": 1
+  },
+  {
+    "travellerId": "p-ef3e7b685e1d8e27",
+    "attractionId": "79ded2f65e872c7a020c3bdd",
+    "preferences": {
+      "interests": [
+        "Nature",
+        "Beach",
+        "Wildlife"
+      ],
+      "tripDays": 2,
+      "budget": 40000,
+      "groupType": "Family",
+      "transport": "Public Transport",
+      "groupSize": 5
+    },
+    "label": 1
+  },
+  {
+    "travellerId": "p-ef3e7b685e1d8e27",
+    "attractionId": "0d6286b72433274e2ef23abc",
+    "preferences": {
+      "interests": [
+        "Nature",
+        "Beach",
+        "Wildlife"
+      ],
+      "tripDays": 2,
+      "budget": 40000,
+      "groupType": "Family",
+      "transport": "Public Transport",
+      "groupSize": 5
+    },
+    "label": 1
+  },
+  {
+    "travellerId": "p-cc9ce11c03453cd7",
+    "attractionId": "3331b00b1cae66d7ece67977",
+    "preferences": {
+      "interests": [
+        "Culture",
+        "Religious"
+      ],
+      "tripDays": 3,
+      "budget": 70000,
+      "groupType": "Friends",
+      "transport": "Walking",
+      "groupSize": 3
+    },
+    "label": 1
+  },
+  {
+    "travellerId": "p-cc9ce11c03453cd7",
+    "attractionId": "4fc0b67f81fc08d247887cf3",
+    "preferences": {
+      "interests": [
+        "Culture",
+        "Religious"
+      ],
+      "tripDays": 3,
+      "budget": 70000,
+      "groupType": "Friends",
+      "transport": "Walking",
+      "groupSize": 3
+    },
+    "label": 1
+  },
+  {
+    "travellerId": "p-cc9ce11c03453cd7",
+    "attractionId": "d190b021f733e463c68b2ab5",
+    "preferences": {
+      "interests": [
+        "Culture",
+        "Religious"
+      ],
+      "tripDays": 3,
+      "budget": 70000,
+      "groupType": "Friends",
+      "transport": "Walking",
+      "groupSize": 3
+    },
+    "label": 1
+  },
+  {
+    "travellerId": "p-cc9ce11c03453cd7",
+    "attractionId": "0644385fe7fa25d185939624",
+    "preferences": {
+      "interests": [
+        "Culture",
+        "Religious"
+      ],
+      "tripDays": 3,
+      "budget": 70000,
+      "groupType": "Friends",
+      "transport": "Walking",
+      "groupSize": 3
+    },
+    "label": 1
+  },
+  {
+    "travellerId": "p-cc9ce11c03453cd7",
+    "attractionId": "0d6286b72433274e2ef23abc",
+    "preferences": {
+      "interests": [
+        "Culture",
+        "Religious"
+      ],
+      "tripDays": 3,
+      "budget": 70000,
+      "groupType": "Friends",
+      "transport": "Walking",
+      "groupSize": 3
+    },
+    "label": 1
+  },
+  {
+    "travellerId": "p-14e1649530495e6f",
+    "attractionId": "6d2ddefec60f418aa1453b77",
+    "preferences": {
+      "interests": [
+        "History",
+        "Food",
+        "Wildlife"
+      ],
+      "tripDays": 4,
+      "budget": 100000,
+      "groupType": "Couple",
+      "transport": "Car",
+      "groupSize": 2
+    },
+    "label": 1
+  },
+  {
+    "travellerId": "p-14e1649530495e6f",
+    "attractionId": "63cf6aa78d1bab5f7fe6d24e",
+    "preferences": {
+      "interests": [
+        "History",
+        "Food",
+        "Wildlife"
+      ],
+      "tripDays": 4,
+      "budget": 100000,
+      "groupType": "Couple",
+      "transport": "Car",
+      "groupSize": 2
+    },
+    "label": 1
+  },
+  {
+    "travellerId": "p-14e1649530495e6f",
+    "attractionId": "5f72c10ee8ea8df7d7ec18df",
+    "preferences": {
+      "interests": [
+        "History",
+        "Food",
+        "Wildlife"
+      ],
+      "tripDays": 4,
+      "budget": 100000,
+      "groupType": "Couple",
+      "transport": "Car",
+      "groupSize": 2
+    },
+    "label": 1
+  },
+  {
+    "travellerId": "p-14e1649530495e6f",
+    "attractionId": "0644385fe7fa25d185939624",
+    "preferences": {
+      "interests": [
+        "History",
+        "Food",
+        "Wildlife"
+      ],
+      "tripDays": 4,
+      "budget": 100000,
+      "groupType": "Couple",
+      "transport": "Car",
+      "groupSize": 2
+    },
+    "label": 1
+  },
+  {
+    "travellerId": "p-14e1649530495e6f",
+    "attractionId": "ed04e7774ea6537b53b6ec75",
+    "preferences": {
+      "interests": [
+        "History",
+        "Food",
+        "Wildlife"
+      ],
+      "tripDays": 4,
+      "budget": 100000,
+      "groupType": "Couple",
+      "transport": "Car",
+      "groupSize": 2
+    },
+    "label": 1
+  },
+  {
+    "travellerId": "p-14e1649530495e6f",
+    "attractionId": "31e6231526fc914c4012157e",
+    "preferences": {
+      "interests": [
+        "History",
+        "Food",
+        "Wildlife"
+      ],
+      "tripDays": 4,
+      "budget": 100000,
+      "groupType": "Couple",
+      "transport": "Car",
+      "groupSize": 2
+    },
+    "label": 1
+  },
+  {
+    "travellerId": "p-8a12bcddbff5f4d2",
+    "attractionId": "5b9d2555ec31ef4d9ccb188d",
+    "preferences": {
+      "interests": [
+        "Adventure",
+        "Beach",
+        "Food"
+      ],
+      "tripDays": 4,
+      "budget": 70000,
+      "groupType": "Solo",
+      "transport": "Motorbike",
+      "groupSize": 1
+    },
+    "label": 1
+  },
+  {
+    "travellerId": "p-8a12bcddbff5f4d2",
+    "attractionId": "f904b2a4838a6f7500e43ce4",
+    "preferences": {
+      "interests": [
+        "Adventure",
+        "Beach",
+        "Food"
+      ],
+      "tripDays": 4,
+      "budget": 70000,
+      "groupType": "Solo",
+      "transport": "Motorbike",
+      "groupSize": 1
+    },
+    "label": 1
+  },
+  {
+    "travellerId": "p-8a12bcddbff5f4d2",
+    "attractionId": "4d19e840b320aa69f060750c",
+    "preferences": {
+      "interests": [
+        "Adventure",
+        "Beach",
+        "Food"
+      ],
+      "tripDays": 4,
+      "budget": 70000,
+      "groupType": "Solo",
+      "transport": "Motorbike",
+      "groupSize": 1
+    },
+    "label": 1
+  },
+  {
+    "travellerId": "p-8a12bcddbff5f4d2",
+    "attractionId": "7a193e64b38dafa8b337e236",
+    "preferences": {
+      "interests": [
+        "Adventure",
+        "Beach",
+        "Food"
+      ],
+      "tripDays": 4,
+      "budget": 70000,
+      "groupType": "Solo",
+      "transport": "Motorbike",
+      "groupSize": 1
+    },
+    "label": 1
+  },
+  {
+    "travellerId": "p-8a12bcddbff5f4d2",
+    "attractionId": "65ec16ab8988fdaef8b34762",
+    "preferences": {
+      "interests": [
+        "Adventure",
+        "Beach",
+        "Food"
+      ],
+      "tripDays": 4,
+      "budget": 70000,
+      "groupType": "Solo",
+      "transport": "Motorbike",
+      "groupSize": 1
+    },
+    "label": 1
+  },
+  {
+    "travellerId": "p-8a12bcddbff5f4d2",
+    "attractionId": "f0b9d1a4ed7556b512a57719",
+    "preferences": {
+      "interests": [
+        "Adventure",
+        "Beach",
+        "Food"
+      ],
+      "tripDays": 4,
+      "budget": 70000,
+      "groupType": "Solo",
+      "transport": "Motorbike",
+      "groupSize": 1
+    },
+    "label": 1
+  },
+  {
+    "travellerId": "p-d36deccefc36bcdf",
+    "attractionId": "ba7d39307f31d58b4f73073e",
+    "preferences": {
+      "interests": [
+        "Adventure",
+        "History",
+        "Culture"
+      ],
+      "tripDays": 5,
+      "budget": 140000,
+      "groupType": "Family",
+      "transport": "Public Transport",
+      "groupSize": 4
+    },
+    "label": 1
+  },
+  {
+    "travellerId": "p-d36deccefc36bcdf",
+    "attractionId": "0cfb3a962e051490134cde9f",
+    "preferences": {
+      "interests": [
+        "Adventure",
+        "History",
+        "Culture"
+      ],
+      "tripDays": 5,
+      "budget": 140000,
+      "groupType": "Family",
+      "transport": "Public Transport",
+      "groupSize": 4
+    },
+    "label": 1
+  },
+  {
+    "travellerId": "p-d36deccefc36bcdf",
+    "attractionId": "0644385fe7fa25d185939624",
+    "preferences": {
+      "interests": [
+        "Adventure",
+        "History",
+        "Culture"
+      ],
+      "tripDays": 5,
+      "budget": 140000,
+      "groupType": "Family",
+      "transport": "Public Transport",
+      "groupSize": 4
+    },
+    "label": 1
+  },
+  {
+    "travellerId": "p-d36deccefc36bcdf",
+    "attractionId": "264061f69c593ac93fedb7ac",
+    "preferences": {
+      "interests": [
+        "Adventure",
+        "History",
+        "Culture"
+      ],
+      "tripDays": 5,
+      "budget": 140000,
+      "groupType": "Family",
+      "transport": "Public Transport",
+      "groupSize": 4
+    },
+    "label": 1
+  },
+  {
+    "travellerId": "p-d36deccefc36bcdf",
+    "attractionId": "6d2ddefec60f418aa1453b77",
+    "preferences": {
+      "interests": [
+        "Adventure",
+        "History",
+        "Culture"
+      ],
+      "tripDays": 5,
+      "budget": 140000,
+      "groupType": "Family",
+      "transport": "Public Transport",
+      "groupSize": 4
+    },
+    "label": 1
+  },
+  {
+    "travellerId": "p-d36deccefc36bcdf",
+    "attractionId": "ed04e7774ea6537b53b6ec75",
+    "preferences": {
+      "interests": [
+        "Adventure",
+        "History",
+        "Culture"
+      ],
+      "tripDays": 5,
+      "budget": 140000,
+      "groupType": "Family",
+      "transport": "Public Transport",
+      "groupSize": 4
+    },
+    "label": 1
+  },
+  {
+    "travellerId": "p-d36deccefc36bcdf",
+    "attractionId": "6d286d6f1e3e7a8eca162c7e",
+    "preferences": {
+      "interests": [
+        "Adventure",
+        "History",
+        "Culture"
+      ],
+      "tripDays": 5,
+      "budget": 140000,
+      "groupType": "Family",
+      "transport": "Public Transport",
+      "groupSize": 4
+    },
+    "label": 1
+  },
+  {
+    "travellerId": "p-d36deccefc36bcdf",
+    "attractionId": "4fc0b67f81fc08d247887cf3",
+    "preferences": {
+      "interests": [
+        "Culture",
+        "Beach",
+        "Religious"
+      ],
+      "tripDays": 5,
+      "budget": 140000,
+      "groupType": "Family",
+      "transport": "Public Transport",
+      "groupSize": 4
+    },
+    "label": 0
+  },
+  {
+    "travellerId": "p-d36deccefc36bcdf",
+    "attractionId": "0644385fe7fa25d185939624",
+    "preferences": {
+      "interests": [
+        "Culture",
+        "Beach",
+        "Religious"
+      ],
+      "tripDays": 5,
+      "budget": 140000,
+      "groupType": "Family",
+      "transport": "Public Transport",
+      "groupSize": 4
+    },
+    "label": 1
+  },
+  {
+    "travellerId": "p-d36deccefc36bcdf",
+    "attractionId": "d190b021f733e463c68b2ab5",
+    "preferences": {
+      "interests": [
+        "Culture",
+        "Beach",
+        "Religious"
+      ],
+      "tripDays": 5,
+      "budget": 140000,
+      "groupType": "Family",
+      "transport": "Public Transport",
+      "groupSize": 4
+    },
+    "label": 1
+  },
+  {
+    "travellerId": "p-d36deccefc36bcdf",
+    "attractionId": "264061f69c593ac93fedb7ac",
+    "preferences": {
+      "interests": [
+        "Culture",
+        "Beach",
+        "Religious"
+      ],
+      "tripDays": 5,
+      "budget": 140000,
+      "groupType": "Family",
+      "transport": "Public Transport",
+      "groupSize": 4
+    },
+    "label": 1
+  },
+  {
+    "travellerId": "p-d36deccefc36bcdf",
+    "attractionId": "b4724ca4cd8131ac2a7d538f",
+    "preferences": {
+      "interests": [
+        "Culture",
+        "Beach",
+        "Religious"
+      ],
+      "tripDays": 5,
+      "budget": 140000,
+      "groupType": "Family",
+      "transport": "Public Transport",
+      "groupSize": 4
+    },
+    "label": 1
+  },
+  {
+    "travellerId": "p-d36deccefc36bcdf",
+    "attractionId": "3331b00b1cae66d7ece67977",
+    "preferences": {
+      "interests": [
+        "Culture",
+        "Beach",
+        "Religious"
+      ],
+      "tripDays": 5,
+      "budget": 140000,
+      "groupType": "Family",
+      "transport": "Public Transport",
+      "groupSize": 4
+    },
+    "label": 0
+  },
+  {
+    "travellerId": "p-d36deccefc36bcdf",
+    "attractionId": "7ea902c25ee19b540af1267b",
+    "preferences": {
+      "interests": [
+        "Culture",
+        "Beach",
+        "Religious"
+      ],
+      "tripDays": 5,
+      "budget": 140000,
+      "groupType": "Family",
+      "transport": "Public Transport",
+      "groupSize": 4
+    },
+    "label": 1
+  },
+  {
+    "travellerId": "p-8a12bcddbff5f4d2",
+    "attractionId": "51e1a20a7900f2ebd4ed7979",
+    "preferences": {
+      "interests": [
+        "Food",
+        "Nature",
+        "Wildlife"
+      ],
+      "tripDays": 4,
+      "budget": 55000,
+      "groupType": "Solo",
+      "transport": "Motorbike",
+      "groupSize": 1
+    },
+    "label": 1
+  },
+  {
+    "travellerId": "p-8a12bcddbff5f4d2",
+    "attractionId": "92ee48a2317550c4dfc5c4f9",
+    "preferences": {
+      "interests": [
+        "Food",
+        "Nature",
+        "Wildlife"
+      ],
+      "tripDays": 4,
+      "budget": 55000,
+      "groupType": "Solo",
+      "transport": "Motorbike",
+      "groupSize": 1
+    },
+    "label": 0
+  },
+  {
+    "travellerId": "p-8a12bcddbff5f4d2",
+    "attractionId": "79ded2f65e872c7a020c3bdd",
+    "preferences": {
+      "interests": [
+        "Food",
+        "Nature",
+        "Wildlife"
+      ],
+      "tripDays": 4,
+      "budget": 55000,
+      "groupType": "Solo",
+      "transport": "Motorbike",
+      "groupSize": 1
+    },
+    "label": 1
+  },
+  {
+    "travellerId": "p-8a12bcddbff5f4d2",
+    "attractionId": "0d6286b72433274e2ef23abc",
+    "preferences": {
+      "interests": [
+        "Food",
+        "Nature",
+        "Wildlife"
+      ],
+      "tripDays": 4,
+      "budget": 55000,
+      "groupType": "Solo",
+      "transport": "Motorbike",
+      "groupSize": 1
+    },
+    "label": 1
+  },
+  {
+    "travellerId": "p-8a12bcddbff5f4d2",
+    "attractionId": "ea62afd23869d5f9ecad15d0",
+    "preferences": {
+      "interests": [
+        "Food",
+        "Nature",
+        "Wildlife"
+      ],
+      "tripDays": 4,
+      "budget": 55000,
+      "groupType": "Solo",
+      "transport": "Motorbike",
+      "groupSize": 1
+    },
+    "label": 0
+  },
+  {
+    "travellerId": "p-8a12bcddbff5f4d2",
+    "attractionId": "ca1b26fff590f7078f6fec83",
+    "preferences": {
+      "interests": [
+        "Food",
+        "Nature",
+        "Wildlife"
+      ],
+      "tripDays": 4,
+      "budget": 55000,
+      "groupType": "Solo",
+      "transport": "Motorbike",
+      "groupSize": 1
+    },
+    "label": 1
+  },
+  {
+    "travellerId": "p-14e1649530495e6f",
+    "attractionId": "21541b69314abeb02b869294",
+    "preferences": {
+      "interests": [
+        "Food",
+        "Nature"
+      ],
+      "tripDays": 2,
+      "budget": 40000,
+      "groupType": "Family",
+      "transport": "Public Transport",
+      "groupSize": 4
+    },
+    "label": 0
+  },
+  {
+    "travellerId": "p-14e1649530495e6f",
+    "attractionId": "264061f69c593ac93fedb7ac",
+    "preferences": {
+      "interests": [
+        "Food",
+        "Nature"
+      ],
+      "tripDays": 2,
+      "budget": 40000,
+      "groupType": "Family",
+      "transport": "Public Transport",
+      "groupSize": 4
+    },
+    "label": 0
+  },
+  {
+    "travellerId": "p-14e1649530495e6f",
+    "attractionId": "c9d39bafdb190e3e193eb668",
+    "preferences": {
+      "interests": [
+        "Food",
+        "Nature"
+      ],
+      "tripDays": 2,
+      "budget": 40000,
+      "groupType": "Family",
+      "transport": "Public Transport",
+      "groupSize": 4
+    },
+    "label": 1
+  },
+  {
+    "travellerId": "p-14e1649530495e6f",
+    "attractionId": "0d6286b72433274e2ef23abc",
+    "preferences": {
+      "interests": [
+        "Food",
+        "Nature"
+      ],
+      "tripDays": 2,
+      "budget": 40000,
+      "groupType": "Family",
+      "transport": "Public Transport",
+      "groupSize": 4
+    },
+    "label": 1
+  },
+  {
+    "travellerId": "p-14e1649530495e6f",
+    "attractionId": "92ee48a2317550c4dfc5c4f9",
+    "preferences": {
+      "interests": [
+        "Food",
+        "Nature"
+      ],
+      "tripDays": 2,
+      "budget": 40000,
+      "groupType": "Family",
+      "transport": "Public Transport",
+      "groupSize": 4
+    },
+    "label": 1
+  },
+  {
+    "travellerId": "p-14e1649530495e6f",
+    "attractionId": "3539325f39950a5336fa0cc4",
+    "preferences": {
+      "interests": [
+        "Food",
+        "Nature"
+      ],
+      "tripDays": 2,
+      "budget": 40000,
+      "groupType": "Family",
+      "transport": "Public Transport",
+      "groupSize": 4
+    },
+    "label": 1
+  },
+  {
+    "travellerId": "p-14e1649530495e6f",
+    "attractionId": "58a87d6ecade882bc6476c3c",
+    "preferences": {
+      "interests": [
+        "Food",
+        "Nature"
+      ],
+      "tripDays": 2,
+      "budget": 40000,
+      "groupType": "Family",
+      "transport": "Public Transport",
+      "groupSize": 4
+    },
+    "label": 0
+  },
+  {
+    "travellerId": "p-cc9ce11c03453cd7",
+    "attractionId": "4fc0b67f81fc08d247887cf3",
+    "preferences": {
+      "interests": [
+        "Food",
+        "Religious",
+        "Nature"
+      ],
+      "tripDays": 3,
+      "budget": 70000,
+      "groupType": "Couple",
+      "transport": "Motorbike",
+      "groupSize": 2
+    },
+    "label": 1
+  },
+  {
+    "travellerId": "p-cc9ce11c03453cd7",
+    "attractionId": "92ee48a2317550c4dfc5c4f9",
+    "preferences": {
+      "interests": [
+        "Food",
+        "Religious",
+        "Nature"
+      ],
+      "tripDays": 3,
+      "budget": 70000,
+      "groupType": "Couple",
+      "transport": "Motorbike",
+      "groupSize": 2
+    },
+    "label": 1
+  },
+  {
+    "travellerId": "p-cc9ce11c03453cd7",
+    "attractionId": "017c5a1e7fedfaf489d2c066",
+    "preferences": {
+      "interests": [
+        "Food",
+        "Religious",
+        "Nature"
+      ],
+      "tripDays": 3,
+      "budget": 70000,
+      "groupType": "Couple",
+      "transport": "Motorbike",
+      "groupSize": 2
+    },
+    "label": 0
+  },
+  {
+    "travellerId": "p-cc9ce11c03453cd7",
+    "attractionId": "0d6286b72433274e2ef23abc",
+    "preferences": {
+      "interests": [
+        "Food",
+        "Religious",
+        "Nature"
+      ],
+      "tripDays": 3,
+      "budget": 70000,
+      "groupType": "Couple",
+      "transport": "Motorbike",
+      "groupSize": 2
+    },
+    "label": 1
+  },
+  {
+    "travellerId": "p-cc9ce11c03453cd7",
+    "attractionId": "0644385fe7fa25d185939624",
+    "preferences": {
+      "interests": [
+        "Food",
+        "Religious",
+        "Nature"
+      ],
+      "tripDays": 3,
+      "budget": 70000,
+      "groupType": "Couple",
+      "transport": "Motorbike",
+      "groupSize": 2
+    },
+    "label": 0
+  },
+  {
+    "travellerId": "p-cc9ce11c03453cd7",
+    "attractionId": "58a87d6ecade882bc6476c3c",
+    "preferences": {
+      "interests": [
+        "Food",
+        "Religious",
+        "Nature"
+      ],
+      "tripDays": 3,
+      "budget": 70000,
+      "groupType": "Couple",
+      "transport": "Motorbike",
+      "groupSize": 2
+    },
+    "label": 1
+  },
+  {
+    "travellerId": "p-cc9ce11c03453cd7",
+    "attractionId": "8ce48793789327b7981602c1",
+    "preferences": {
+      "interests": [
+        "Food",
+        "Religious",
+        "Nature"
+      ],
+      "tripDays": 3,
+      "budget": 70000,
+      "groupType": "Couple",
+      "transport": "Motorbike",
+      "groupSize": 2
+    },
+    "label": 1
+  },
+  {
+    "travellerId": "p-cc9ce11c03453cd7",
+    "attractionId": "d14aa110145395375dffe87d",
+    "preferences": {
+      "interests": [
+        "Food",
+        "Religious",
+        "Nature"
+      ],
+      "tripDays": 3,
+      "budget": 70000,
+      "groupType": "Couple",
+      "transport": "Motorbike",
+      "groupSize": 2
+    },
+    "label": 1
+  },
+  {
+    "travellerId": "p-cc9ce11c03453cd7",
+    "attractionId": "79ded2f65e872c7a020c3bdd",
+    "preferences": {
+      "interests": [
+        "Food",
+        "Religious",
+        "Nature"
+      ],
+      "tripDays": 3,
+      "budget": 70000,
+      "groupType": "Couple",
+      "transport": "Motorbike",
+      "groupSize": 2
+    },
+    "label": 1
+  },
+  {
+    "travellerId": "p-cc9ce11c03453cd7",
+    "attractionId": "264061f69c593ac93fedb7ac",
+    "preferences": {
+      "interests": [
+        "Food",
+        "Religious",
+        "Nature"
+      ],
+      "tripDays": 3,
+      "budget": 70000,
+      "groupType": "Couple",
+      "transport": "Motorbike",
+      "groupSize": 2
+    },
+    "label": 1
+  },
+  {
+    "travellerId": "p-ef3e7b685e1d8e27",
+    "attractionId": "0644385fe7fa25d185939624",
+    "preferences": {
+      "interests": [
+        "History",
+        "Religious",
+        "Beach"
+      ],
+      "tripDays": 4,
+      "budget": 120000,
+      "groupType": "Family",
+      "transport": "Car",
+      "groupSize": 4
+    },
+    "label": 1
+  },
+  {
+    "travellerId": "p-ef3e7b685e1d8e27",
+    "attractionId": "4fc0b67f81fc08d247887cf3",
+    "preferences": {
+      "interests": [
+        "History",
+        "Religious",
+        "Beach"
+      ],
+      "tripDays": 4,
+      "budget": 120000,
+      "groupType": "Family",
+      "transport": "Car",
+      "groupSize": 4
+    },
+    "label": 0
+  },
+  {
+    "travellerId": "p-ef3e7b685e1d8e27",
+    "attractionId": "d190b021f733e463c68b2ab5",
+    "preferences": {
+      "interests": [
+        "History",
+        "Religious",
+        "Beach"
+      ],
+      "tripDays": 4,
+      "budget": 120000,
+      "groupType": "Family",
+      "transport": "Car",
+      "groupSize": 4
+    },
+    "label": 0
+  },
+  {
+    "travellerId": "p-ef3e7b685e1d8e27",
+    "attractionId": "017c5a1e7fedfaf489d2c066",
+    "preferences": {
+      "interests": [
+        "History",
+        "Religious",
+        "Beach"
+      ],
+      "tripDays": 4,
+      "budget": 120000,
+      "groupType": "Family",
+      "transport": "Car",
+      "groupSize": 4
+    },
+    "label": 1
+  },
+  {
+    "travellerId": "p-ef3e7b685e1d8e27",
+    "attractionId": "ff37ace3531bb79d962275f1",
+    "preferences": {
+      "interests": [
+        "History",
+        "Religious",
+        "Beach"
+      ],
+      "tripDays": 4,
+      "budget": 120000,
+      "groupType": "Family",
+      "transport": "Car",
+      "groupSize": 4
+    },
+    "label": 0
+  },
+  {
+    "travellerId": "p-ef3e7b685e1d8e27",
+    "attractionId": "ad0a0166a8e47913a758565d",
+    "preferences": {
+      "interests": [
+        "History",
+        "Religious",
+        "Beach"
+      ],
+      "tripDays": 4,
+      "budget": 120000,
+      "groupType": "Family",
+      "transport": "Car",
+      "groupSize": 4
+    },
+    "label": 1
+  },
+  {
+    "travellerId": "p-ef3e7b685e1d8e27",
+    "attractionId": "3c2d96eeb2eebab255345218",
+    "preferences": {
+      "interests": [
+        "History",
+        "Religious",
+        "Beach"
+      ],
+      "tripDays": 4,
+      "budget": 120000,
+      "groupType": "Family",
+      "transport": "Car",
+      "groupSize": 4
+    },
+    "label": 1
+  },
+  {
+    "travellerId": "p-ef3e7b685e1d8e27",
+    "attractionId": "f904b2a4838a6f7500e43ce4",
+    "preferences": {
+      "interests": [
+        "History",
+        "Religious",
+        "Beach"
+      ],
+      "tripDays": 4,
+      "budget": 120000,
+      "groupType": "Family",
+      "transport": "Car",
+      "groupSize": 4
+    },
+    "label": 1
+  }
+]

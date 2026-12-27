@@ -8,7 +8,7 @@ Results of every offline evaluation run so far, grouped by research gap, for the
 | 2. Limited diversity | MAP-Elites quality-diversity shortlist | REC-06 | Shortlists exceeding trip time: 44% → 17–20% |
 | 3. Cold start | SBERT + fine-tuned TabPFN | REC-04, DATA-06 | ROC AUC 0.632 against 0.504 for popularity (proxy labels) |
 | 4. Context | Rules, weather, knowledge graph, conformal sets | CTX-01 | Conformal coverage 0.906 / 0.905 at a 0.90 target |
-| 5. Dynamic adaptation | CP-SAT minimum-perturbation repair | ADAPT-01 | 19 of 20 repairs proven optimal; median 0.40 s |
+| 5. Dynamic adaptation | CP-SAT minimum-perturbation repair | ADAPT-01, ADAPT-02 | Unaffected visits changed: 0.14–0.43 against 4.3–7.4 for full replanning; every repair feasible |
 | 6. Sri Lanka scope | Dataset, knowledge graph, sources | DATA-03 to DATA-07 | 353 attractions, 25 districts, 12 cited sources |
 | Routing | HGS against OR-Tools GLS | ROUTE-04, ROUTE-05 | 9.6–19.3% less travel than GLS with the same time (25–100 stops) |
 | Assistant | RAG with a local LLM | ASSIST-01, ASSIST-02 | Retrieval recall@6 0.934; 1 of 68 answers auto-flagged |
@@ -124,8 +124,23 @@ Results of every offline evaluation run so far, grouped by research gap, for the
 | Live check (4 Galle attractions, simulated rain) | optimal in 167 ms end to end |
 | Effect of hinting and restricting replacements | 2 s solutions went from up to 2.2× the optimum (2232 vs 997) to matching the 10 s optimum on all 8 test cases |
 
-- **Limits.** The instances are synthetic, not traveller data. Minimum perturbation is measured by the model's own cost, not by traveller acceptance. The greedy fallback is not compared quantitatively.
-- **Reproduce.** `intelligence/tests/test_repair.py`. For demos, set `TRIP_SIMULATION=1` and use `POST /api/auth/me/trips/:id/check` with `simulate`.
+- **Comparison with a static plan and full replanning (ADAPT-02, 2026-12-26).**
+  - 90 controlled disruptions on 24 regional trips (9, 12 and 15 stops, at least 3 days, OSRM car times), at the start of day 2: rain, a closure, a 90-minute delay, and rain plus a closure.
+  - Full replanning uses the same CP-SAT constraints without the stability terms or the current-plan hint, so the comparison isolates minimum perturbation. One evaluator runs every plan.
+
+| Scenario (cases) | Static: feasible / unsuitable | Full replan: unaffected changed / travel | Min perturbation: unaffected changed / travel |
+|---|---|---|---|
+| Rain (21) | 0 / 2.90 | 5.52 / 123 | 0.43 / 178 |
+| Closure (24) | 0 / 1.00 | 7.42 / 105 | 0.29 / 147 |
+| Delay (24) | 18 / 0 (0.29 late) | 7.04 / 110 | 0.21 / 129 |
+| Compound (21) | 0 / 3.90 | 4.33 / 96 | 0.14 / 176 |
+
+- **Finding.**
+  - Doing nothing leaves rained-out or closed visits in every rain, closure and compound case. Both repairs are fully feasible in all 90.
+  - Minimum perturbation changes fewer unaffected visits than full replanning in 86 of 90 cases and the same number in 4, with about the same relevance (within ±0.015). It solves in 0.14–0.34 s on average.
+  - The cost is travel: 18–84% more than full replanning, because a rained-out visit moves to another day instead of the trip being reshuffled around it.
+- **Limits.** The instances are synthetic, not traveller data. Full replanning breaks ties arbitrarily, so part of its change count is moves that gain nothing. The 90-minute delay is mild on 60%-full days. The greedy fallback (Node) is not included, and traveller acceptance is not measured.
+- **Reproduce.** `npm run repair:evaluate`, which writes `intelligence/artifacts/repair_eval.json`. Unit checks: `intelligence/tests/test_repair.py` and `test_repair_evaluate.py`. For demos, set `TRIP_SIMULATION=1` and use `POST /api/auth/me/trips/:id/check` with `simulate`.
 
 ## 6. Sri Lanka scope: dataset, knowledge graph and sources (DATA-03 to DATA-07)
 

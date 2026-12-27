@@ -1,6 +1,6 @@
 """Train and evaluate the cold-start relevance model (REC-04).
 
-    python -m intelligence.relevance.train [--labels CSV] [--feedback JSON] [--epochs N]
+    python -m intelligence.relevance.train [--model lightgbm|tabpfn] [--labels CSV] [--feedback JSON] [--epochs N]
 
 Labelled rows pair traveller preferences with one attraction and a 0/1 label. They come
 from the user's labelled CSV (schema in intelligence/README.md) and, optionally, from in-app
@@ -9,8 +9,9 @@ snapshot that `npm run kg:build` saved. Rows are split by traveller so no travel
 in more than one of the train, calibration and test sets. Calibration predictions are saved
 for conformal prediction (CTX-01).
 
-Test metrics compare fine-tuned TabPFN with the SBERT cold-start score and the
-interest-tag baseline that recommendations use today: ROC AUC, and NDCG@5 per traveller.
+`--model lightgbm` trains the live model (saved to artifacts/relevance-lightgbm); the default,
+fine-tuned TabPFN, is the research model the live service never loads. Test metrics compare the
+model with the SBERT cold-start score and the interest-tag baseline that recommendations use today: ROC AUC, and NDCG@5 per traveller.
 """
 
 from __future__ import annotations
@@ -30,7 +31,7 @@ from sklearn.model_selection import GroupShuffleSplit
 
 from . import features
 from .embedder import ARTIFACTS, MODEL_NAME, Embedder
-from .model import META_FILE, MODEL_DIR, MODEL_FILE, feature_rows, sbert_scores
+from .model import LIVE_DIR, META_FILE, MODEL_DIR, MODEL_FILES, feature_rows, sbert_scores
 from .review_profiles import TEXTS_FILE, ReviewProfiles
 
 BACKEND = Path(__file__).resolve().parents[2]
@@ -57,7 +58,9 @@ def read_labels(path: Path) -> list[dict]:
 
     trip_days, budget_lkr, group_type and transport may be blank when the source does not
     know them (review-derived labels); the features are then NaN or all-zero one-hots. An
-    optional `source` column (default "csv") lets evaluation report each source separately.
+    optional `source` column (default "csv") lets evaluation report each source separately. An
+    optional `anchor_ids` column (pipe-separated attraction ids) names the places the trip is built
+    around; attach_attractions resolves them to coordinates and districts for the anchor features.
     """
     if not path.exists():
         return []
@@ -75,6 +78,7 @@ def read_labels(path: Path) -> list[dict]:
                     "groupType": (row.get("group_type") or "").strip() or None,
                     "transport": (row.get("transport") or "").strip() or None,
                     "groupSize": _optional(row, "group_size", int),
+                    "anchorIds": [i.strip() for i in (row.get("anchor_ids") or "").split("|") if i.strip()] or None,
                 }
                 preferences = {key: value for key, value in preferences.items() if value is not None}
                 if not preferences["interests"]:
@@ -107,8 +111,15 @@ def attach_attractions(examples: list[dict], catalog: list[dict]) -> tuple[list[
         record = by_key.get(example["attraction"])
         if record is None:
             unknown.append(example["attraction"])
-        else:
-            resolved.append({**example, "record": record})
+            continue
+        example = {**example, "record": record}
+        preferences = example.get("preferences") or {}
+        if "anchorIds" in preferences:
+            # Anchors the catalog does not know are dropped; with none left, the features are NaN.
+            anchors = [{key: by_key[i].get(key) for key in ("latitude", "longitude", "district")}
+                       for i in preferences["anchorIds"] if i in by_key]
+            example["preferences"] = {**{k: v for k, v in preferences.items() if k != "anchorIds"}, "anchors": anchors}
+        resolved.append(example)
     return resolved, sorted(set(unknown))
 
 
@@ -172,9 +183,19 @@ def split_travellers(x: np.ndarray, labels: np.ndarray, groups: np.ndarray,
     return train_idx, rest_idx[cal_rel], rest_idx[test_rel]
 
 
+def fit_lightgbm_model(x: np.ndarray, y: np.ndarray, groups: np.ndarray):
+    from .ensemble_eval import fit_lightgbm  # noqa: PLC0415 - ensemble_eval imports this module
+
+    return fit_lightgbm(x, y, groups)[0]
+
+
 def train(examples: list[dict], embedder: Embedder, out_dir: Path = MODEL_DIR,
           make_classifier: Callable[[], object] | None = None, seed: int = 0,
-          profiles: ReviewProfiles | None = None) -> dict:
+          profiles: ReviewProfiles | None = None, model: str = "tabpfn") -> dict:
+    """Trains `model` ("tabpfn" or "lightgbm") on the training travellers and saves it with its
+    calibration predictions. make_classifier overrides the TabPFN classifier (tests)."""
+    if model not in MODEL_FILES:
+        raise TrainingDataError(f"Unknown model {model}; choose from {', '.join(MODEL_FILES)}.")
     if len(examples) < MIN_ROWS:
         raise TrainingDataError(f"Need at least {MIN_ROWS} labelled rows; found {len(examples)}.")
     travellers = sorted({example["traveller"] for example in examples})
@@ -189,8 +210,12 @@ def train(examples: list[dict], embedder: Embedder, out_dir: Path = MODEL_DIR,
     if len(set(labels[train_idx])) < 2:
         raise TrainingDataError("The training travellers have only one label class; add more varied labels.")
 
-    classifier = (make_classifier or (lambda: default_classifier(10, 600)))()
-    classifier.fit(x[train_idx], labels[train_idx])
+    if model == "lightgbm":
+        # Tree count chosen by traveller-grouped CV within the training travellers only.
+        classifier = fit_lightgbm_model(x[train_idx], labels[train_idx], groups[train_idx])
+    else:
+        classifier = (make_classifier or (lambda: default_classifier(10, 600)))()
+        classifier.fit(x[train_idx], labels[train_idx])
     predict = lambda idx: np.asarray(classifier.predict_proba(x[idx]))[:, 1]  # noqa: E731
 
     test_rows = [rows[i] for i in test_idx]
@@ -201,7 +226,7 @@ def train(examples: list[dict], embedder: Embedder, out_dir: Path = MODEL_DIR,
         idx = test_idx[mask]
         subset = [r for r, keep in zip(test_rows, mask) if keep]
         return {
-            "tabpfn": evaluate(groups[idx], labels[idx], test_scores[mask]),
+            model: evaluate(groups[idx], labels[idx], test_scores[mask]),
             "sbert": evaluate(groups[idx], labels[idx], sbert_scores(subset)),
             "tagMatch": evaluate(groups[idx], labels[idx], np.array([r["tag_match"] for r in subset])),
         }
@@ -217,14 +242,14 @@ def train(examples: list[dict], embedder: Embedder, out_dir: Path = MODEL_DIR,
     if len(set(sources[test_idx])) > 1:
         # Review labels differ in kind from planner labels, so each source is also reported alone.
         metrics["testBySource"] = {name: compare(sources[test_idx] == name) for name in sorted(set(sources[test_idx]))}
-    version = f"tabpfn-{metrics['trainedAt']}"
-    meta = {"version": version, "featureNames": features.FEATURE_NAMES, "embeddingModel": MODEL_NAME,
-            "metrics": metrics}
+    version = f"{model}-{metrics['trainedAt']}"
+    meta = {"version": version, "model": model, "featureNames": features.FEATURE_NAMES,
+            "embeddingModel": MODEL_NAME, "metrics": metrics}
 
     import joblib  # noqa: PLC0415
 
     out_dir.mkdir(parents=True, exist_ok=True)
-    joblib.dump(classifier, out_dir / MODEL_FILE)
+    joblib.dump(classifier, out_dir / MODEL_FILES[model])
     (out_dir / META_FILE).write_text(json.dumps(meta, indent=2))
     (out_dir / "calibration.json").write_text(json.dumps({
         "version": version,
@@ -243,9 +268,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--no-review-profiles", action="store_true", help="train without cos_review_profile")
     parser.add_argument("--feedback", type=Path, default=DEFAULT_FEEDBACK)
     parser.add_argument("--catalog", type=Path, default=CATALOG)
+    parser.add_argument("--model", choices=sorted(MODEL_FILES), default="tabpfn",
+                        help="lightgbm is the live model; tabpfn is the research model")
     parser.add_argument("--epochs", type=int, default=10)
     parser.add_argument("--time-limit", type=int, default=600, help="fine-tuning seconds")
+    parser.add_argument("--out", type=Path,
+                        help="model folder (default: artifacts/relevance-lightgbm for lightgbm, which the live "
+                             "service loads, and artifacts/relevance for tabpfn, which it does not)")
     args = parser.parse_args(argv)
+    args.out = args.out or (LIVE_DIR if args.model == "lightgbm" else MODEL_DIR)
 
     if not args.catalog.exists():
         print(f"No catalog snapshot at {args.catalog}. Run `npm run kg:build` first.", file=sys.stderr)
@@ -256,14 +287,17 @@ def main(argv: list[str] | None = None) -> int:
     try:
         embedder = Embedder(MODEL_NAME, cache_path=ARTIFACTS / "embeddings.npz")
         profiles = None if args.no_review_profiles else ReviewProfiles.load(TEXTS_FILE, args.catalog)
-        meta = train(examples, embedder, profiles=profiles,
+        meta = train(examples, embedder, out_dir=args.out, profiles=profiles, model=args.model,
                      make_classifier=lambda: default_classifier(args.epochs, args.time_limit))
         embedder.save()
     except TrainingDataError as error:
         print(f"Not trained: {error}", file=sys.stderr)
         return 2
     print(json.dumps(meta["metrics"], indent=2))
-    print(f"Saved {meta['version']} to {MODEL_DIR}. Reload with POST /recommend/reload.")
+    live = args.out.resolve() == LIVE_DIR.resolve() and args.model == "lightgbm"
+    reload = " Reload with POST /recommend/reload." if live else \
+        " The live service does not load this folder."
+    print(f"Saved {meta['version']} to {args.out}.{reload}")
     return 0
 
 

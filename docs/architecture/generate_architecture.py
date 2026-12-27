@@ -112,7 +112,7 @@ stages = [
 pw, ph, px0, py0 = 285, 98, 50, 752
 for i, (t, it, b) in enumerate(stages):
     x = px0 + i * (pw + 35)
-    box(x, py0, pw, ph, t, it, "#ffffff", "#9d4edd", 14, 11, badge=b)
+    box(x, py0, pw, ph, t, it, "#ffffff", "#9d4edd", 14, 11)
     if i < 3: arrow(x + pw + 3, py0 + ph / 2, x + pw + 32, py0 + ph / 2, color="#7b2cbf")
 mods = [
     ("POST /route/plan", ["Hybrid Genetic Search (PyVRP)", "days × visit order, opening hours,", "OSRM road times"], "Routing"),
@@ -122,7 +122,7 @@ mods = [
 ]
 for i, (t, it, b) in enumerate(mods):
     x = px0 + i * (pw + 35)
-    box(x, 890, pw, 98, t, it, "#ffffff", "#9d4edd", 13, 11, badge=b)
+    box(x, 890, pw, 98, t, it, "#ffffff", "#9d4edd", 13, 11)
 text(50, 1015, "Artifacts loaded at start-up: kg.json (knowledge graph), embeddings.npz (SBERT cache), catalog.json, trained TabPFN model (kept offline), evaluation results.", 12, italic=True, fill="#5a189a")
 
 rect(1340, 860, 330, 130, "#fff4e6", "#d9480f", r=14, sw=2)
@@ -142,13 +142,7 @@ for i, (t, it) in enumerate(offline):
     x = px0 + i * (pw + 35)
     box(x, 1110, pw, 98, t, it, "#ffffff", "#7b8794", 13, 11)
     if i < 3: arrow(x + pw + 3, 1159, x + pw + 32, 1159, color="#52606d")
-text(50, 1240, "pytest (88 tests) for the intelligence service · node:test (117 tests) for the backend", 12, italic=True, fill="#3e4c59")
-
-rect(1340, 1065, 330, 200, "#ffffff", "#9aa5b1", r=14, sw=1.5)
-text(1355, 1093, "Research gaps addressed", 15, "bold", "#3e4c59")
-lines(1355, 1118, ["G1  Popularity bias → Plackett-Luce", "G2  Limited diversity → MAP-Elites", "G3  Cold start → SBERT / TabPFN",
-                   "G4  Context → rules, weather, KG,", "       conformal prediction", "G5  Dynamic adaptation → CP-SAT",
-                   "G6  Sri Lanka scope → dataset + KG", "+ Routing (HGS) · RAG assistant"], 12, 17, "#3e4c59")
+text(50, 1240, "pytest (105 tests) for the intelligence service · node:test (121 tests) for the backend · flutter test (23 tests) for the app", 12, italic=True, fill="#3e4c59")
 
 text(W / 2, 1300, "Solid arrows: runtime requests. Dashed: calls to external services over the internet. Ports are local development defaults.", 12, italic=True, fill="#7b8794", anchor="middle")
 

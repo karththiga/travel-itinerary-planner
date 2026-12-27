@@ -143,7 +143,18 @@ class TripWeather {
 /// What a traveller did with a suggestion: kept it in a route, bookmarked it, or removed it.
 /// Feedback on a suggestion (REC-04). [select], [bookmark] and [remove] are implicit;
 /// [like] and [dislike] are the explicit thumbs on each card.
-enum RecommendationAction { select, bookmark, remove, like, dislike }
+/// Feedback on a suggestion. [dislike] means "Not interested"; [visited] and
+/// [similar] are the other thumbs-down reasons, which the server keeps out of
+/// relevance labels.
+enum RecommendationAction {
+  select,
+  bookmark,
+  remove,
+  like,
+  dislike,
+  visited,
+  similar,
+}
 
 class RoadRoute {
   const RoadRoute(
@@ -172,11 +183,14 @@ class TripPlanningRepository {
     TripPreferences preferences, {
     required List<String> excluded,
     required List<String> previous,
+    List<String> anchors = const [],
   }) async {
     final rows = await _request('recommendations', 'recommendations', {
       ...preferences.toJson(),
       'excluded': excluded,
       'previous': previous,
+      // Places the trip is built around, for the relevance model's location features (REC-04).
+      if (anchors.isNotEmpty) 'anchors': anchors,
     });
     return rows.map(Recommendation.fromJson).toList();
   }

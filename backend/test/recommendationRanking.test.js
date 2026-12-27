@@ -52,6 +52,28 @@ test('scores from the intelligence service decide relevance and add reasons', as
   assert.equal('_id' in body.candidates[0], false);
 });
 
+test('anchor places are checked, resolved from the catalogue and sent for the location features', async (t) => {
+  const beach = place(3, { category: 'Beach', latitude: 6.0, longitude: 80.2, district: 'Galle' });
+  t.mock.method(repository, 'list', async () => [...CATALOG.slice(0, 2), beach]);
+  const prefs = service.readPreferences({
+    interests: ['Religious'], tripDays: 1, budget: 10000, groupType: 'Couple', transport: 'Car',
+    anchors: [id(3), id(3), id(9)],
+  });
+  assert.deepEqual(prefs.anchors, [id(3), id(9)], 'duplicates are dropped');
+  const client = stubClient(({ candidates }) => ({
+    items: candidates.map((candidate) => ({ id: candidate.id, score: 0.5, reasons: [] })), stages: { relevance: 'sbert' },
+  }));
+  await service.recommend(prefs, { client });
+  // The beach is not a candidate for Religious, but it still anchors the trip; the unknown id is skipped.
+  assert.deepEqual(client.calls[0].body.preferences.anchors,
+    [{ id: id(3), latitude: 6.0, longitude: 80.2, district: 'Galle' }]);
+
+  const base = { interests: ['Religious'], tripDays: 1, budget: 10000, groupType: 'Couple', transport: 'Car' };
+  assert.equal(service.readPreferences({ ...base, anchors: ['not-an-id'] }), null);
+  assert.equal(service.readPreferences({ ...base, anchors: Array.from({ length: 51 }, (_, n) => id(n + 1)) }), null);
+  assert.deepEqual(service.readPreferences(base).anchors, []);
+});
+
 test('tag matching is used when the service is unconfigured, down, or incomplete', async (t) => {
   t.mock.method(repository, 'list', async () => CATALOG);
   const down = { post: async () => { throw new IntelligenceUnavailableError('down'); } };

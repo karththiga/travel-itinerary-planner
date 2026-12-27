@@ -679,6 +679,22 @@ void main() {
       {'attractionId': firstPlace['_id'], 'action': 'like'},
     ]);
     expect(jsonDecode(rated.body)['preferences']['groupSize'], 5);
+    // Thumbs down asks why; dismissing the sheet sends nothing.
+    final sentBefore = feedback.length;
+    await tester.tap(find.byTooltip('Not for me'));
+    await tester.pumpAndSettle();
+    expect(find.text('Why is this not for you?'), findsOneWidget);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(feedback.length, sentBefore);
+    await tester.tap(find.byTooltip('Not for me'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Already visited'));
+    await tester.pumpAndSettle();
+    expect(find.text('Why is this not for you?'), findsNothing);
+    expect(jsonDecode(feedback.last.body)['events'], [
+      {'attractionId': firstPlace['_id'], 'action': 'visited'},
+    ]);
     await tester.tap(find.text('Remove suggestion'));
     await tester.pumpAndSettle();
     expect(find.text('Delft Island'), findsNothing);

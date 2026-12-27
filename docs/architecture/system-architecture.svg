@@ -112,60 +112,44 @@
 <text x="192.5" y="794" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">Sentence-BERT all-MiniLM-L6-v2</text>
 <text x="192.5" y="811" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">cosine (60%) + interest tags (40%)</text>
 <text x="192.5" y="828" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">TabPFN: trained, evaluated offline</text>
-<rect x="215" y="742" width="114" height="20" rx="10" fill="#7b2cbf" stroke="#7b2cbf" stroke-width="1.5"/>
-<text x="272.0" y="756" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">G3 Cold start</text>
 <line x1="338" y1="801.0" x2="367" y2="801.0" stroke="#7b2cbf" stroke-width="2" marker-end="url(#arr)"/>
 <rect x="370" y="752" width="285" height="98" rx="8" fill="#ffffff" stroke="#9d4edd" stroke-width="1.5"/>
 <text x="512.5" y="774" font-size="14" font-weight="bold" fill="#1f2933" text-anchor="middle">Context</text>
 <text x="512.5" y="794" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">rules.json: rain, season, family,</text>
 <text x="512.5" y="811" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">budget · Open-Meteo forecast</text>
 <text x="512.5" y="828" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">knowledge graph indoor alternatives</text>
-<rect x="559" y="742" width="90" height="20" rx="10" fill="#7b2cbf" stroke="#7b2cbf" stroke-width="1.5"/>
-<text x="604.0" y="756" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">G4 Context</text>
 <line x1="658" y1="801.0" x2="687" y2="801.0" stroke="#7b2cbf" stroke-width="2" marker-end="url(#arr)"/>
 <rect x="690" y="752" width="285" height="98" rx="8" fill="#ffffff" stroke="#9d4edd" stroke-width="1.5"/>
 <text x="832.5" y="774" font-size="14" font-weight="bold" fill="#1f2933" text-anchor="middle">Fair ranking</text>
 <text x="832.5" y="794" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">Plackett-Luce stochastic policy</text>
 <text x="832.5" y="811" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">merit-based exposure fairness</text>
 <text x="832.5" y="828" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">(Singh &amp; Joachims 2018)</text>
-<rect x="815" y="742" width="154" height="20" rx="10" fill="#7b2cbf" stroke="#7b2cbf" stroke-width="1.5"/>
-<text x="892.0" y="756" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">G1 Popularity bias</text>
 <line x1="978" y1="801.0" x2="1007" y2="801.0" stroke="#7b2cbf" stroke-width="2" marker-end="url(#arr)"/>
 <rect x="1010" y="752" width="285" height="98" rx="8" fill="#ffffff" stroke="#9d4edd" stroke-width="1.5"/>
 <text x="1152.5" y="774" font-size="14" font-weight="bold" fill="#1f2933" text-anchor="middle">Diversity</text>
 <text x="1152.5" y="794" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">MAP-Elites quality-diversity</text>
 <text x="1152.5" y="811" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">whole shortlists: variety, spread,</text>
 <text x="1152.5" y="828" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">trip time and budget penalties</text>
-<rect x="1183" y="742" width="106" height="20" rx="10" fill="#7b2cbf" stroke="#7b2cbf" stroke-width="1.5"/>
-<text x="1236.0" y="756" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">G2 Diversity</text>
 <rect x="50" y="890" width="285" height="98" rx="8" fill="#ffffff" stroke="#9d4edd" stroke-width="1.5"/>
 <text x="192.5" y="912" font-size="13" font-weight="bold" fill="#1f2933" text-anchor="middle">POST /route/plan</text>
 <text x="192.5" y="932" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">Hybrid Genetic Search (PyVRP)</text>
 <text x="192.5" y="949" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">days × visit order, opening hours,</text>
 <text x="192.5" y="966" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">OSRM road times</text>
-<rect x="263" y="880" width="66" height="20" rx="10" fill="#7b2cbf" stroke="#7b2cbf" stroke-width="1.5"/>
-<text x="296.0" y="894" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">Routing</text>
 <rect x="370" y="890" width="285" height="98" rx="8" fill="#ffffff" stroke="#9d4edd" stroke-width="1.5"/>
 <text x="512.5" y="912" font-size="13" font-weight="bold" fill="#1f2933" text-anchor="middle">POST /repair/plan</text>
 <text x="512.5" y="932" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">OR-Tools CP-SAT</text>
 <text x="512.5" y="949" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">minimum-perturbation repair</text>
 <text x="512.5" y="966" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">of an active trip</text>
-<rect x="535" y="880" width="114" height="20" rx="10" fill="#7b2cbf" stroke="#7b2cbf" stroke-width="1.5"/>
-<text x="592.0" y="894" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">G5 Adaptation</text>
 <rect x="690" y="890" width="285" height="98" rx="8" fill="#ffffff" stroke="#9d4edd" stroke-width="1.5"/>
 <text x="832.5" y="912" font-size="13" font-weight="bold" fill="#1f2933" text-anchor="middle">POST /kg/build · /kg/context</text>
 <text x="832.5" y="932" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">networkx knowledge graph</text>
 <text x="832.5" y="949" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">attraction, district, category, month;</text>
 <text x="832.5" y="966" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">NEAR edges from road times</text>
-<rect x="863" y="880" width="106" height="20" rx="10" fill="#7b2cbf" stroke="#7b2cbf" stroke-width="1.5"/>
-<text x="916.0" y="894" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">G6 Sri Lanka</text>
 <rect x="1010" y="890" width="285" height="98" rx="8" fill="#ffffff" stroke="#9d4edd" stroke-width="1.5"/>
 <text x="1152.5" y="912" font-size="13" font-weight="bold" fill="#1f2933" text-anchor="middle">POST /assistant/chat · /explain</text>
 <text x="1152.5" y="932" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">RAG: hybrid retrieval (SBERT 70%</text>
 <text x="1152.5" y="949" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">+ keywords 30%) → fact sheet →</text>
 <text x="1152.5" y="966" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">LLM → unsupported-claim check</text>
-<rect x="1207" y="880" width="82" height="20" rx="10" fill="#7b2cbf" stroke="#7b2cbf" stroke-width="1.5"/>
-<text x="1248.0" y="894" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">Assistant</text>
 <text x="50" y="1015" font-size="12" font-weight="normal" fill="#5a189a" text-anchor="start" font-style="italic">Artifacts loaded at start-up: kg.json (knowledge graph), embeddings.npz (SBERT cache), catalog.json, trained TabPFN model (kept offline), evaluation results.</text>
 <rect x="1340" y="860" width="330" height="130" rx="14" fill="#fff4e6" stroke="#d9480f" stroke-width="2"/>
 <text x="1355" y="888" font-size="17" font-weight="bold" fill="#d9480f" text-anchor="start">Local LLM</text>
@@ -199,16 +183,6 @@
 <text x="1152.5" y="1152" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">ranking · conformal · route (HGS vs</text>
 <text x="1152.5" y="1169" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">OR-Tools GLS) · assistant (recall,</text>
 <text x="1152.5" y="1186" font-size="11" font-weight="normal" fill="#334e68" text-anchor="middle">faithfulness) → evaluation summary</text>
-<text x="50" y="1240" font-size="12" font-weight="normal" fill="#3e4c59" text-anchor="start" font-style="italic">pytest (88 tests) for the intelligence service · node:test (117 tests) for the backend</text>
-<rect x="1340" y="1065" width="330" height="200" rx="14" fill="#ffffff" stroke="#9aa5b1" stroke-width="1.5"/>
-<text x="1355" y="1093" font-size="15" font-weight="bold" fill="#3e4c59" text-anchor="start">Research gaps addressed</text>
-<text x="1355" y="1118" font-size="12" font-weight="normal" fill="#3e4c59" text-anchor="start">G1  Popularity bias → Plackett-Luce</text>
-<text x="1355" y="1135" font-size="12" font-weight="normal" fill="#3e4c59" text-anchor="start">G2  Limited diversity → MAP-Elites</text>
-<text x="1355" y="1152" font-size="12" font-weight="normal" fill="#3e4c59" text-anchor="start">G3  Cold start → SBERT / TabPFN</text>
-<text x="1355" y="1169" font-size="12" font-weight="normal" fill="#3e4c59" text-anchor="start">G4  Context → rules, weather, KG,</text>
-<text x="1355" y="1186" font-size="12" font-weight="normal" fill="#3e4c59" text-anchor="start">       conformal prediction</text>
-<text x="1355" y="1203" font-size="12" font-weight="normal" fill="#3e4c59" text-anchor="start">G5  Dynamic adaptation → CP-SAT</text>
-<text x="1355" y="1220" font-size="12" font-weight="normal" fill="#3e4c59" text-anchor="start">G6  Sri Lanka scope → dataset + KG</text>
-<text x="1355" y="1237" font-size="12" font-weight="normal" fill="#3e4c59" text-anchor="start">+ Routing (HGS) · RAG assistant</text>
+<text x="50" y="1240" font-size="12" font-weight="normal" fill="#3e4c59" text-anchor="start" font-style="italic">pytest (105 tests) for the intelligence service · node:test (121 tests) for the backend · flutter test (23 tests) for the app</text>
 <text x="850.0" y="1300" font-size="12" font-weight="normal" fill="#7b8794" text-anchor="middle" font-style="italic">Solid arrows: runtime requests. Dashed: calls to external services over the internet. Ports are local development defaults.</text>
 </svg>

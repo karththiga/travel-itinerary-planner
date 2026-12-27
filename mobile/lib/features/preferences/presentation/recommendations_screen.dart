@@ -11,6 +11,7 @@ import '../../assistant/data/assistant_repository.dart';
 import '../../assistant/presentation/explanation_sheet.dart';
 import '../../attractions/presentation/attraction_card.dart';
 import '../data/trip_planning_repository.dart';
+import 'dislike_reason_sheet.dart';
 import 'itinerary_preview_screen.dart';
 
 class RecommendationsScreen extends StatefulWidget {
@@ -23,6 +24,7 @@ class RecommendationsScreen extends StatefulWidget {
     required this.onOpen,
     required this.onSaveTrip,
     this.assistant,
+    this.loadTripStops,
   });
 
   final TripPreferences preferences;
@@ -35,9 +37,16 @@ class RecommendationsScreen extends StatefulWidget {
   /// Travel assistant (ASSIST-01): explains suggestions and answers questions about the trip.
   final AssistantRepository? assistant;
 
+  /// Attraction ids in the traveller's saved trips, newest trip first. With the bookmarks and
+  /// the places rated here, they are sent as anchors for the location features (REC-04).
+  final Future<List<String>> Function()? loadTripStops;
+
   @override
   State<RecommendationsScreen> createState() => _RecommendationsScreenState();
 }
+
+/// The most anchor places one recommendation request sends (the server accepts 50).
+const maxAnchors = 50;
 
 String _newSessionId() {
   final random = Random.secure();
@@ -52,6 +61,7 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
   /// Thumbs-up or thumbs-down per attraction in this session (REC-04 explicit feedback).
   final _ratings = <String, RecommendationAction>{};
   List<Recommendation> _items = [];
+  List<String>? _tripStops;
   bool _loading = false;
   bool _routing = false;
   String? _error;
@@ -79,6 +89,7 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
         widget.preferences,
         excluded: _excluded.toList(),
         previous: previous.toList(),
+        anchors: await _anchors(),
       );
       if (!mounted) return;
       final newCount = items
@@ -103,6 +114,30 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  /// Up to [maxAnchors] places the trip is built around, most telling first: cards liked or marked
+  /// "Already visited" here, then bookmarked attractions, then saved-trip stops. Removed cards and
+  /// other thumbs-down reasons are left out. Trips load once; if they fail, they are skipped.
+  Future<List<String>> _anchors() async {
+    final load = widget.loadTripStops;
+    if (_tripStops == null && load != null) {
+      try {
+        _tripStops = await load().timeout(const Duration(seconds: 3));
+      } catch (_) {
+        _tripStops = const [];
+      }
+    }
+    const kept = {RecommendationAction.like, RecommendationAction.visited};
+    const prefix = 'attraction:';
+    final anchors = <String>{
+      for (final MapEntry(:key, :value) in _ratings.entries)
+        if (kept.contains(value)) key,
+      for (final key in widget.bookmarks.value ?? const <String>{})
+        if (key.startsWith(prefix)) key.substring(prefix.length),
+      ...?_tripStops,
+    }..removeAll(_excluded);
+    return anchors.where((id) => id.isNotEmpty).take(maxAnchors).toList();
   }
 
   void _sendFeedback(Map<String, RecommendationAction> actions) {
@@ -348,7 +383,7 @@ class _RecommendationCard extends StatelessWidget {
   final VoidCallback? onExplain;
 
   /// The traveller's thumbs-up ([RecommendationAction.like]) or thumbs-down
-  /// ([RecommendationAction.dislike]) for this suggestion, if any.
+  /// reason (one of [dislikeReasons]) for this suggestion, if any.
   final RecommendationAction? rating;
   final ValueChanged<RecommendationAction> onRate;
 
@@ -519,8 +554,11 @@ class _RecommendationCard extends StatelessWidget {
                     ),
                     IconButton(
                       tooltip: 'Not for me',
-                      isSelected: rating == RecommendationAction.dislike,
-                      onPressed: () => onRate(RecommendationAction.dislike),
+                      isSelected: dislikeReasons.contains(rating),
+                      onPressed: () async {
+                        final reason = await showDislikeReasonSheet(context);
+                        if (reason != null) onRate(reason);
+                      },
                       icon: const Icon(Icons.thumb_down_outlined),
                       selectedIcon: const Icon(
                         Icons.thumb_down,

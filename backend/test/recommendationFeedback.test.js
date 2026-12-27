@@ -44,6 +44,34 @@ test('the latest action per session and attraction becomes the label', () => {
   ]);
 });
 
+test('creating a route does not turn an earlier rating or removal into a relevant label', () => {
+  const rows = feedbackService.toTrainingRows([
+    { sessionId: 's1', attraction: A, action: 'dislike', preferences },
+    { sessionId: 's1', attraction: A, action: 'select', preferences },
+    { sessionId: 's1', attraction: B, action: 'like', preferences },
+    { sessionId: 's1', attraction: B, action: 'select', preferences },
+    { sessionId: 's2', attraction: A, action: 'select', preferences },
+    { sessionId: 's2', attraction: A, action: 'dislike', preferences },
+  ]);
+  assert.deepEqual(rows.map(({ travellerId, attractionId, label }) => [travellerId, attractionId, label]), [
+    ['s1', A, 0], ['s1', B, 1], ['s2', A, 0],
+  ]);
+});
+
+test('already-visited and too-similar ratings are stored but give no relevance label', () => {
+  for (const action of ['visited', 'similar']) {
+    assert.ok(feedbackService.readFeedback({ ...body, events: [{ attractionId: A, action }] }));
+  }
+  const rows = feedbackService.toTrainingRows([
+    { sessionId: 's1', attraction: A, action: 'visited', preferences },
+    { sessionId: 's1', attraction: A, action: 'select', preferences },
+    { sessionId: 's1', attraction: B, action: 'similar', preferences },
+    { sessionId: 's2', attraction: A, action: 'visited', preferences },
+    { sessionId: 's2', attraction: A, action: 'dislike', preferences },
+  ]);
+  assert.deepEqual(rows.map(({ travellerId, attractionId, label }) => [travellerId, attractionId, label]), [['s2', A, 0]]);
+});
+
 const authService = require('../services/authService');
 const feedbackController = require('../controllers/feedbackController');
 

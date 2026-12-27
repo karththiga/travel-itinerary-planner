@@ -62,6 +62,11 @@ test('labels hold out one visit, draw unvisited negatives, and pseudonymize revi
     assert.equal(own.filter((row) => row.label === 1).length, 1);
     assert.ok(own.filter((row) => row.label === 0).every((row) => !users.get(user).has(row.attraction_id)));
     assert.ok(own.every((row) => row.source === 'reviews' && row.budget_lkr === '' && row.trip_days === ''));
+    // Anchors are the other visits: never the held-out place, never a negative.
+    const held = own.find((row) => row.label === 1).attraction_id;
+    const anchors = own[0].anchor_ids.split('|');
+    assert.deepEqual(anchors.sort(), [...users.get(user).keys()].filter((id) => id !== held).sort());
+    assert.ok(own.every((row) => row.anchor_ids === own[0].anchor_ids));
   }
   assert.ok(first.rows.every((row) => /^rv-[0-9a-f]{10}$/.test(row.traveller_id)));
   assert.equal(reviews.buildLabels(users, counts, { maxTravellers: 1 }).used.size, 1);

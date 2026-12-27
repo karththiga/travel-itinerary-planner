@@ -200,6 +200,8 @@ test('a quiet check clears old proposals; statuses bump the version; conflicts a
 });
 
 test('trips without a date or itinerary, and simulation switched off', async (t) => {
+  // setStartDate checks the date against the real clock, so pin it to the test's NOW.
+  t.mock.timers.enable({ apis: ['Date'], now: NOW });
   const undated = { ...savedTrip(), preferences: { ...PREFS, startDate: undefined } };
   delete undated.itinerary;
   const state = mockAccount(t, undated);

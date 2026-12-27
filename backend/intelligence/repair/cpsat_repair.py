@@ -99,7 +99,7 @@ def _travel(travel: dict[tuple[str, str], float | None], a: str, b: str) -> int 
 
 def repair(days: list[Day], activities: list[Activity], candidates: list[Candidate],
            travel: dict[tuple[str, str], float | None], budget: float | None = None, group_size: int = 1,
-           weights: dict | None = None, time_limit: float = TIME_LIMIT_SECONDS) -> Repair:
+           weights: dict | None = None, time_limit: float = TIME_LIMIT_SECONDS, hint: bool = True) -> Repair:
     w = {**WEIGHTS, **(weights or {})}
     began = time.perf_counter()
     model = cp_model.CpModel()
@@ -212,7 +212,8 @@ def repair(days: list[Day], activities: list[Activity], candidates: list[Candida
             model.AddNoOverlap([lunch, *intervals])
 
     # Start the search from the current plan: unaffected visits where they are, no replacements.
-    for i, (kind, item) in enumerate(nodes):
+    # The offline evaluation turns this off for its replan-from-scratch baseline.
+    for i, (kind, item) in enumerate(nodes if hint else []):
         if kind == "activity" and not item.fixed:
             model.AddHint(start[i], item.start)
             for d in allowed[i]:

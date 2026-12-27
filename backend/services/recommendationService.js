@@ -43,21 +43,39 @@ function validStartDate(value, now = new Date()) {
   return value >= weatherService.addDays(today, -1) && value <= weatherService.addDays(today, 366);
 }
 
+// Places the trip is built around (REC-04 location features): the app sends the traveller's
+// saved-trip stops, bookmarked attractions and places rated in the session.
+const MAX_ANCHORS = 50;
+
+// Coordinates and district of each known anchor, for the relevance model's location features.
+function anchorPlaces(ids, all) {
+  const byId = new Map(all.map((attraction) => [String(attraction._id), attraction]));
+  return ids.flatMap((id) => {
+    const attraction = byId.get(id);
+    if (!attraction) return [];
+    return [Object.fromEntries([['id', id], ...['latitude', 'longitude', 'district']
+      .filter((field) => attraction[field] !== undefined && attraction[field] !== null)
+      .map((field) => [field, attraction[field]])])];
+  });
+}
+
 function readPreferences(body) {
   const {
-    interests, tripDays, budget, groupType, transport, excluded = [], previous = [], startDate, groupSize,
+    interests, tripDays, budget, groupType, transport, excluded = [], previous = [], startDate, groupSize, anchors = [],
   } = body ?? {};
   if (!Array.isArray(interests) || interests.length < 1 || interests.length > 8 ||
       !interests.every((interest) => typeof interest === 'string' && Object.hasOwn(tags, interest)) ||
       !Number.isSafeInteger(tripDays) || tripDays < 1 || !Number.isFinite(budget) || budget <= 0 ||
       !['Solo', 'Couple', 'Family', 'Friends'].includes(groupType) ||
       !['Car', 'Public Transport', 'Motorbike', 'Walking'].includes(transport) ||
-      !validIds(excluded, 500) || !validIds(previous, 12) || !validStartDate(startDate) ||
+      !validIds(excluded, 500) || !validIds(previous, 12) || !validIds(anchors, MAX_ANCHORS) ||
+      !validStartDate(startDate) ||
       (groupSize !== undefined && (!Number.isSafeInteger(groupSize) || groupSize < 1 || groupSize > 50))) {
     return null;
   }
   return {
     interests: [...new Set(interests)], tripDays, budget, groupType, transport, excluded, previous,
+    anchors: [...new Set(anchors)],
     ...(startDate !== undefined && { startDate }),
     ...(groupSize !== undefined && { groupSize }),
   };
@@ -81,14 +99,15 @@ function rankingCandidate({ attraction, id, matches }) {
 // scores is Map(id → { score, reasons }); selection is the service's exposure-fair shortlist as
 // [{ id, exposure }] when it sent a valid one, otherwise null. Returns null when the service is
 // unconfigured, unavailable, or answers with unusable scores.
-async function intelligenceScores(preferences, candidates, client, { limit, previous = [], weather = null } = {}) {
+async function intelligenceScores(preferences, candidates, client,
+  { limit, previous = [], weather = null, anchors = [] } = {}) {
   if (!client || !candidates.length) return null;
   const { interests, tripDays, budget, groupType, transport, startDate, groupSize } = preferences;
   try {
     const body = await client.post('/recommend/rank', {
       preferences: {
         interests, tripDays, budget, groupType, transport,
-        ...(startDate && { startDate }), ...(groupSize && { groupSize }),
+        ...(startDate && { startDate }), ...(groupSize && { groupSize }), ...(anchors.length && { anchors }),
       },
       candidates: candidates.map(rankingCandidate),
       ...(weather && { weather }),
@@ -148,7 +167,8 @@ async function recommend(preferences, { client = rankingClient(), weather = weat
   const size = preferences.groupSize ?? DEFAULT_GROUP_SIZE[preferences.groupType] ?? 1;
   const hidden = new Set(excluded);
   const seen = new Set(previous);
-  const remaining = (await attractions.list()).flatMap((attraction) => {
+  const all = await attractions.list();
+  const remaining = all.flatMap((attraction) => {
     const id = String(attraction._id);
     const categories = categoriesOf(attraction);
     const matches = interestsFor(attraction, interests);
@@ -160,7 +180,9 @@ async function recommend(preferences, { client = rankingClient(), weather = weat
   const limit = Math.min(12, 2 + tripDays);
   // Only the intelligence service uses forecasts, so weather is fetched only when it is configured.
   const forecast = client && preferences.startDate ? await weather(preferences, remaining) : null;
-  const ranked = await intelligenceScores(preferences, remaining, client, { limit, previous, weather: forecast });
+  const ranked = await intelligenceScores(preferences, remaining, client, {
+    limit, previous, weather: forecast, anchors: anchorPlaces(preferences.anchors ?? [], all),
+  });
   if (ranked) {
     // Hard context rules (CTX-01) remove attractions before the shortlist is chosen.
     for (const [id, context] of ranked.contexts) {

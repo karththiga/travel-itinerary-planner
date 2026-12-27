@@ -5,12 +5,13 @@
 //   - the held-out visit is the relevant (1) item,
 //   - unvisited places are drawn as not relevant (0) with probability proportional to review
 //     count, so negatives are as popular as positives and the model cannot learn popularity.
-// Budget, trip length and transport are unknown and left blank.
+// Budget, trip length and transport are unknown and left blank. anchor_ids lists the other visits
+// for the location features (REC-04 follow-up 2026-12-27).
 const { createHash } = require('node:crypto');
 
 const INTEREST_ORDER = ['History', 'Nature', 'Beach', 'Wildlife', 'Culture', 'Adventure', 'Food', 'Religious'];
 const LABEL_COLUMNS = ['traveller_id', 'interests', 'trip_days', 'budget_lkr', 'group_type', 'transport', 'group_size',
-  'attraction_id', 'label', 'source'];
+  'attraction_id', 'label', 'source', 'anchor_ids'];
 const GROUP_PATTERNS = {
   Family: /\b(kids|children|our (son|daughter)s?|my (son|daughter)s?|family|toddler|grandchildren)\b/i,
   Couple: /\b(my (wife|husband|partner|girlfriend|boyfriend|fianc[eé]e?)|honeymoon|we as a couple|anniversary)\b/i,
@@ -127,6 +128,8 @@ function buildLabels(users, counts, { negatives = 4, maxTravellers = 1500, seed 
     const base = {
       traveller_id: travellerId(user), interests: interests.join('|'), trip_days: '', budget_lkr: '',
       group_type: inferGroupType(others.map((visit) => reviewText(visit.row))), transport: '', group_size: '', source: 'reviews',
+      // The other visits, which the interests already come from: the places this trip was built around.
+      anchor_ids: others.map((visit) => visit.catalogId).join('|'),
     };
     rows.push({ ...base, attraction_id: held.catalogId, label: 1 });
     for (const id of drawn) rows.push({ ...base, attraction_id: id, label: 0 });
